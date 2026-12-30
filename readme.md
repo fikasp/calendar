@@ -30,9 +30,6 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 
 ## 📅 Google Calendar Setup
 
-> [!IMPORTANT]
-> Google sign-in does not work from a `file://` address. Serve the file over **HTTPS** (e.g. GitHub Pages) or from **`http://localhost`**.
-
 1. Create a project in Google Cloud Console and enable the **Google Calendar API**.
 2. Configure the OAuth consent screen. While the app is in testing, add your account as a test user.
 3. Create an **OAuth Client ID** of type *Web application*.
