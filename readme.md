@@ -53,6 +53,13 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 
 ## ⏱️ Version History
 
+* **`v1.1.0`**
+  * Split the app into `index.html`, `styles.css` and `script.js`.
+  * Added start and end time fields. Editing an event keeps its time.
+  * Fixed moving events between calendars, Google sync and daylight saving time handling.
+  * Mobile: weekday names in the 1-month view and swiping in the year view.
+  * Visual polish: new favicon, wider multi-day bars, better alignment.
+  * Calendar counter now includes Google calendars only.
 * **`v1.0.0`**
   * Initial release: year calendar with a local calendar and Google Calendar sync.
 

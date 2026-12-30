@@ -129,10 +129,6 @@ function getEffectiveMonthCount() {
   return 12;
 }
 
-function isMobileFullYearMode() {
-  return window.innerWidth <= 760 && getEffectiveMonthCount() === 12;
-}
-
 function getVisibleMonthSlots() {
   const count = getEffectiveMonthCount();
   const baseMonth = state.monthsCount === 'year' ? state.yearWindowStartMonth : state.startMonth;
@@ -339,11 +335,9 @@ function getFilteredEvents() {
 function renderFilters() {
   const listEl = document.getElementById('calendarListItems');
   listEl.innerHTML = '';
-  let activeCount = 0;
 
   state.calendars.forEach(cal => {
     const checked = !state.hiddenCalendars.has(cal.id);
-    if (checked) activeCount++;
     const label = document.createElement('label');
     label.className = 'cal-chip';
     const cb = document.createElement('input');
@@ -365,7 +359,10 @@ function renderFilters() {
     listEl.appendChild(label);
   });
 
-  document.getElementById('calendarSummary').textContent = `Kalendarze (${activeCount}/${state.calendars.length})`;
+  const remote = state.calendars.filter(c => !c.isLocal);
+  const activeRemote = remote.filter(c => !state.hiddenCalendars.has(c.id)).length;
+  document.getElementById('calendarSummary').textContent =
+    remote.length ? `Kalendarze (${activeRemote}/${remote.length})` : 'Kalendarze';
 
   const select = document.getElementById('evCalendar');
   const selected = select.value;
@@ -525,13 +522,13 @@ function finishMonthPan(clientX) {
 function buildMonthColumn({ year, month, daysInMonth, offset }, maxRows, rowH, spanPadY, isYearFit, filteredEvents, calMap, holidays, todayStr, isPeek = false, peekSide = '') {
   const isMobile = window.innerWidth <= 760;
   const laneW = isYearFit ? 22 : LANE_W;
-  const axisW = isMobile ? 28 : (isYearFit ? 30 : AXIS_W);
+  const axisW = isMobile ? (getEffectiveMonthCount() === 1 ? AXIS_W : 28) : (isYearFit ? 30 : AXIS_W);
   const todayDate = parseLocalDate(todayStr);
   const isCurrentMonth = year === todayDate.getFullYear() && month === todayDate.getMonth();
 
   const col = document.createElement('section');
   col.className = 'month-col';
-  if (isCurrentMonth && !isPeek) {
+  if (isCurrentMonth) {
     col.classList.add('month-col--current');
   }
   if (isPeek) {
@@ -812,7 +809,7 @@ function updateSelectionHighlight() {
 }
 
 gridViewportEl.addEventListener('touchstart', e => {
-  if (window.innerWidth > 760 || isMobileFullYearMode()) return;
+  if (window.innerWidth > 760) return;
   if (e.touches.length !== 1) return;
   if (document.querySelector('.modal-backdrop--open') || document.querySelector('details.dropdown[open]')) return;
   const t = e.touches[0];
@@ -878,8 +875,8 @@ function renderGrid() {
   const slots = getVisibleMonthSlots();
   const isYearFit = getEffectiveMonthCount() === 12;
   touchCandidate = null;
-  gridViewportEl.classList.toggle('grid-viewport--year-scroll', isMobileFullYearMode());
   yearGridEl.classList.toggle('year-grid--fit', isYearFit);
+  yearGridEl.classList.toggle('year-grid--single', slots.length === 1);
   yearGridEl.style.setProperty('--cols', String(slots.length));
   yearGridEl.style.gridTemplateColumns = '';
   yearGridEl.style.gridAutoFlow = '';

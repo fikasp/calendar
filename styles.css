@@ -500,8 +500,6 @@ body {
 }
 .month-col--peek {
   opacity: 0.78;
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--accent) 65%, var(--border));
   pointer-events: none;
 }
 .month-col__header {
@@ -902,12 +900,7 @@ body {
   }
   .grid-viewport {
     padding: 6px;
-    touch-action: pan-y;
-  }
-  .grid-viewport--year-scroll {
-    touch-action: auto;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y pinch-zoom;
   }
   .year-grid {
     --min-col-w: 0px;
@@ -938,5 +931,25 @@ body {
   }
   .year-grid .ev-span__label {
     font-size: 9.5px;
+  }
+
+  /* Widok 1 miesiąca: numer dnia i nazwa dnia tygodnia */
+  .year-grid.year-grid--single .day-row {
+    grid-template-columns: var(--axis-w) 1fr;
+  }
+  .year-grid.year-grid--single .day-axis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 11px;
+    padding: 0;
+  }
+  .year-grid.year-grid--single .day-axis__wd {
+    display: flex;
+    font-size: 10px;
+  }
+  .year-grid.year-grid--single .span-layer {
+    left: var(--axis-w);
+  }
+  .year-grid:not(.year-grid--single) .day-axis__num {
+    border-right: 0;
   }
 }
