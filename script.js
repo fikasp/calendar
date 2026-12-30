@@ -18,6 +18,7 @@ const AXIS_W = 52;
 const SPAN_MARGIN_X = 4;
 const HEADER_DRAG_THRESHOLD = 6;
 const TOUCH_PAN_THRESHOLD = 18;
+const BIRTHDAY_TITLE_RE = /(?<!\p{L})(?:urodz\.|ur\.|(?:urodziny|birthday|b-?day)(?!\p{L}))/iu;
 
 const now = new Date();
 const savedLayout = localStorage.getItem(LAYOUT_KEY);
@@ -39,6 +40,7 @@ const state = {
   calendars: [
     { id: 'local-main', summary: 'Kalendarz lokalny', backgroundColor: '#52525b', accessRole: 'owner', isLocal: true }
   ],
+  colorPalette: { event: {}, calendar: {} },
   hiddenCalendars: new Set(),
   events: [],
   editingEventId: null,
@@ -63,6 +65,33 @@ const authButtons = [document.getElementById('authBtn')];
 
 let renderMetricsCache = null;
 let touchCandidate = null;
+
+function resolveCalendarColor(cal) {
+  if (cal?.backgroundColor) return cal.backgroundColor;
+  if (cal?.colorId && state.colorPalette?.calendar?.[cal.colorId]?.background) {
+    return state.colorPalette.calendar[cal.colorId].background;
+  }
+  return '#52525b';
+}
+
+function resolveEventColor(ev, cal) {
+  if (ev?.colorId && state.colorPalette?.event?.[ev.colorId]?.background) {
+    return state.colorPalette.event[ev.colorId].background;
+  }
+  return resolveCalendarColor(cal);
+}
+
+function getContrastTextColor(hexColor) {
+  const hex = String(hexColor || '').trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return '#ffffff';
+  const r = parseInt(hex.slice(0, 2), 16) / 255;
+  const g = parseInt(hex.slice(2, 4), 16) / 255;
+  const b = parseInt(hex.slice(4, 6), 16) / 255;
+
+  const toLinear = c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  return luminance > 0.12 ? '#09090b' : '#ffffff';
+}
 
 function formatMonthKey(year, month) {
   return `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -92,15 +121,14 @@ function parseEventMs(dateStr) {
   return Date.parse(dateStr);
 }
 
-// Usuwamy z pamięci tylko wydarzenia, których POCZĄTEK i KONIEC mieszczą się
-// ściśle wewnątrz zakresu, jaki faktycznie przyszedł z Google API.
-// Dzięki temu wydarzenia wielodniowe i graniczne nigdy nie znikają przy przewijaniu.
-function isStrictlyInsideWindow(ev, reqTimeMinMs, reqTimeMaxMs) {
+// Google zwraca wszystkie wydarzenia nakładające się na zakres, więc brak
+// takiego wydarzenia w odpowiedzi oznacza, że zostało usunięte lub przeniesione.
+function overlapsWindow(ev, reqTimeMinMs, reqTimeMaxMs) {
   const startMs = parseEventMs(ev.start);
   if (Number.isNaN(startMs)) return false;
   const endMs = ev.end ? parseEventMs(ev.end) : startMs;
   const effectiveEndMs = Number.isNaN(endMs) ? startMs : endMs;
-  return startMs >= reqTimeMinMs && effectiveEndMs <= reqTimeMaxMs;
+  return startMs < reqTimeMaxMs && effectiveEndMs > reqTimeMinMs;
 }
 
 function syncSearchClearButton() {
@@ -368,10 +396,19 @@ function isCalendarReadonly(calId) {
   return cal.accessRole === 'reader' || cal.accessRole === 'freeBusyReader';
 }
 
+function isHiddenBirthdayInGeneral(ev) {
+  const cal = state.calendars.find(c => c.id === ev.calendarId);
+  if (!cal) return false;
+  const calName = (cal.summary || '').trim().toLowerCase();
+  if (calName !== 'ogólne') return false;
+  return ev.eventType === 'birthday' || BIRTHDAY_TITLE_RE.test(ev.title || '');
+}
+
 function getFilteredEvents() {
   const q = state.search.trim().toLowerCase();
   return state.events.filter(ev => {
     if (state.hiddenCalendars.has(ev.calendarId)) return false;
+    if (isHiddenBirthdayInGeneral(ev)) return false;
     if (!matchesDurationFilter(ev)) return false;
     if (q && !(ev.title || '').toLowerCase().includes(q)) return false;
     return true;
@@ -399,7 +436,7 @@ function renderFilters() {
     });
     const dot = document.createElement('span');
     dot.className = 'cal-chip__dot';
-    dot.style.background = cal.backgroundColor || '#52525b';
+    dot.style.background = resolveCalendarColor(cal);
     const roBadge = isCalendarReadonly(cal.id) ? ' (tylko odczyt)' : '';
     label.append(cb, dot, document.createTextNode((cal.summary || cal.id) + roBadge));
     listEl.appendChild(label);
@@ -703,7 +740,10 @@ function buildMonthColumn({ year, month, daysInMonth, offset }, maxRows, rowH, s
       const isAllDay = Boolean(ev.isAllDay);
       pill.className = `ev-pill ${isAllDay ? 'ev-pill--all-day' : 'ev-pill--timed'}`;
       const cal = calMap.get(ev.calendarId);
-      pill.style.background = (cal && cal.backgroundColor) || '#52525b';
+      const bgColor = resolveEventColor(ev, cal);
+      const fgColor = getContrastTextColor(bgColor);
+      pill.style.background = bgColor;
+      pill.style.setProperty('--ev-fg', fgColor);
       const timeLabel = formatTimeLabel(ev);
       const pillText = timeLabel ? `${timeLabel} ${ev.title}` : ev.title;
       const lbl = document.createElement('span');
@@ -735,7 +775,10 @@ function buildMonthColumn({ year, month, daysInMonth, offset }, maxRows, rowH, s
       bar.dataset.rStart = String(seg.rStart);
       bar.dataset.rEnd = String(seg.rEnd);
       const cal = calMap.get(seg.ev.calendarId);
-      bar.style.background = (cal && cal.backgroundColor) || '#3f3f46';
+      const bgColor = resolveEventColor(seg.ev, cal);
+      const fgColor = getContrastTextColor(bgColor);
+      bar.style.background = bgColor;
+      bar.style.setProperty('--ev-fg', fgColor);
       bar.style.top = `${seg.rStart * rowH + spanPadY}px`;
       bar.style.height = `${Math.max(12, seg.span * rowH - spanPadY * 2)}px`;
       bar.style.left = `${seg.lane * laneW + SPAN_MARGIN_X}px`;
@@ -1261,9 +1304,11 @@ async function syncGoogleCalendars({ force = false } = {}) {
   setBanner('Synchronizacja...');
 
   try {
-    const res = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
-      headers: { Authorization: `Bearer ${state.accessToken}` }
-    });
+    const authHeaders = { Authorization: `Bearer ${state.accessToken}` };
+    const [res, colorsRes] = await Promise.all([
+      fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', { headers: authHeaders }),
+      fetch('https://www.googleapis.com/calendar/v3/colors', { headers: authHeaders }).catch(() => null)
+    ]);
 
     if (res.status === 401) {
       localStorage.removeItem(TOKEN_KEY);
@@ -1274,11 +1319,20 @@ async function syncGoogleCalendars({ force = false } = {}) {
     }
     if (!res.ok) throw new Error(`calendarList HTTP ${res.status}`);
 
+    if (colorsRes && colorsRes.ok) {
+      const colorsData = await colorsRes.json();
+      state.colorPalette = {
+        event: colorsData.event || {},
+        calendar: colorsData.calendar || {}
+      };
+    }
+
     const listData = await res.json();
     const remoteCals = (listData.items || []).map(c => ({
       id: c.id,
       summary: c.summary,
-      backgroundColor: c.backgroundColor || '#52525b',
+      colorId: c.colorId || null,
+      backgroundColor: c.backgroundColor || state.colorPalette?.calendar?.[c.colorId]?.background || '#52525b',
       accessRole: c.accessRole,
       isLocal: false
     }));
@@ -1309,7 +1363,7 @@ async function syncGoogleCalendars({ force = false } = {}) {
         if (pageToken) url.searchParams.set('pageToken', pageToken);
 
         const evRes = await fetch(url.toString(), {
-          headers: { Authorization: `Bearer ${state.accessToken}` }
+          headers: authHeaders
         });
         if (!evRes.ok) {
           failedCals.add(cal.id);
@@ -1325,6 +1379,8 @@ async function syncGoogleCalendars({ force = false } = {}) {
           calMap.set(item.id, {
             id: item.id,
             calendarId: cal.id,
+            colorId: item.colorId || null,
+            eventType: item.eventType || 'default',
             title: item.summary || '(Bez tytułu)',
             start,
             end: item.end?.date || item.end?.dateTime || start,
@@ -1352,13 +1408,14 @@ async function syncGoogleCalendars({ force = false } = {}) {
     // 1. Zachowaj istniejące wydarzenia zdalne
     for (const ev of state.events) {
       if (ev.isLocal) continue;
+      if (!remoteCals.some(c => c.id === ev.calendarId)) continue; // kalendarz usunięty w Google
       const key = `${ev.calendarId}::${ev.id}`;
 
       if (syncedCals.has(ev.calendarId)) {
         const freshCalMap = fetchedByCal.get(ev.calendarId);
         // Jeśli wydarzenie nadal jest w odpowiedzi Google — nadpiszemy je w kroku 2.
-        // Jeśli go nie ma, usuwamy TYLKO gdy w całości leżało wewnątrz pobranego okna.
-        if (!freshCalMap.has(ev.id) && isStrictlyInsideWindow(ev, reqTimeMinMs, reqTimeMaxMs)) {
+        // Jeśli go nie ma, usuwamy, gdy nakładało się na pobrane okno.
+        if (!freshCalMap.has(ev.id) && overlapsWindow(ev, reqTimeMinMs, reqTimeMaxMs)) {
           continue; // rzeczywiście usunięte lub przeniesione w Google
         }
       }
@@ -1378,7 +1435,7 @@ async function syncGoogleCalendars({ force = false } = {}) {
     renderFilters();
     renderGrid();
     setBanner(
-      `Zsynchronizowano ${remoteCals.length} kalendarzy Google (${remoteEvents.length} wydarzeń w pamięci${failedCals.size ? `, błędy: ${failedCals.size}` : ''}).`,
+      `Zsynchronizowano ${remoteCals.length} kalendarzy Google (${remoteEvents.length} wydarzeń${failedCals.size ? `, błędy: ${failedCals.size}` : ''}).`,
       failedCals.size > 0
     );
   } catch (err) {

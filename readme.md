@@ -3,8 +3,8 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 
 ## 🔗 Key Features
 
-* **Flexible range**: automatic, 1, 2, 3, 4, 6 or 12 months, or a year view.
 * **Two layouts**: by day of month (1–31) or aligned by weekday (Mon–Sun).
+* **Flexible range**: automatic, 1, 2, 3, 4, 6 or 12 months, or a year view.
 * **Events**: click a day or drag across days to add one, drag an event to move it.
 * **Multi-day events** shown as vertical bars.
 * **Polish public holidays**, weekends, today and the current month highlighted.
@@ -26,8 +26,6 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 * **Drag a month header** (or swipe on mobile) to move through months.
 * **Keyboard**: `←` / `→` change the period, `Esc` closes dialogs or cancels a selection.
 
----
-
 ## 📅 Google Calendar Setup
 
 1. Create a project in Google Cloud Console and enable the **Google Calendar API**.
@@ -35,8 +33,6 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 3. Create an **OAuth Client ID** of type *Web application*.
 4. Add your page's address to **Authorized JavaScript origins**.
 5. In the app, open **Opcje → Konfiguracja Google**, paste the Client ID and save.
-
----
 
 ## 🔒 Data and Privacy
 
@@ -53,6 +49,11 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 
 ## ⏱️ Version History
 
+* **`v1.3.0`**
+  * Events use their Google Calendar colors, including per-event colors.
+  * Sync cache: months fetched in the last 5 minutes are not requested again.
+  * Events spanning the edge of the synced range are preserved.
+  * Birthdays from the **Ogólne** calendar are hidden.
 * **`v1.2.0`**
   * Constant row height when moving between months.
   * Renamed the menu to **Opcje** and aligned it with the calendar.
