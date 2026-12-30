@@ -22,11 +22,9 @@
     </div>
 
     <div id="rightToolbar" class="topbar__right">
-      <button id="authBtnDesktop" class="btn btn--auth btn--auth-desktop" type="button">Połącz Google</button>
       <details id="moreDropdown" class="dropdown dropdown--more">
         <summary class="dropdown__summary">
-          <span class="dropdown__label--desktop">Więcej opcji ▾</span>
-          <span class="dropdown__label--mobile">Więcej ▾</span>
+          <span>Opcje ▾</span>
         </summary>
         <div class="dropdown__menu dropdown__menu--more">
           <div class="dropdown__body">
@@ -76,8 +74,8 @@
             <div class="dropdown__group">
               <button id="settingsBtn" class="btn" type="button">Konfiguracja Google</button>
 
-              <div id="mobileGoogleSlot" class="dropdown__google dropdown__google--mobile">
-                <button id="authBtnMobile" class="btn btn--auth" type="button">Połącz Google</button>
+              <div class="dropdown__google">
+                <button id="authBtn" class="btn btn--auth" type="button">Połącz Google</button>
               </div>
             </div>
           </div>
@@ -91,6 +89,7 @@
   </div>
 
   <footer id="statusBanner" class="statusbar">
+    <span id="syncIndicator" aria-hidden="true"></span>
     <span id="statusText" class="statusbar__text">Gotowe. Kliknij lub przeciągnij po dniach, aby dodać wydarzenie.</span>
   </footer>
 

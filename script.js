@@ -53,10 +53,7 @@ const gridViewportEl = document.getElementById('gridViewport');
 const yearGridEl = document.getElementById('yearGrid');
 const rangeLabelTextEl = document.getElementById('rangeLabelText');
 const disconnectGoogleBtnEl = document.getElementById('disconnectGoogleBtn');
-const authButtons = [
-  document.getElementById('authBtnDesktop'),
-  document.getElementById('authBtnMobile')
-].filter(Boolean);
+const authButtons = [document.getElementById('authBtn')];
 
 let renderMetricsCache = null;
 let touchCandidate = null;
@@ -67,6 +64,8 @@ function syncSearchClearButton() {
 
 function setGoogleSyncingState(isSyncing) {
   state.isSyncing = isSyncing;
+  document.getElementById('syncIndicator').className =
+    isSyncing ? 'sync-spinner' : (state.accessToken && !state.syncFailed ? 'btn__dot' : '');
   const connected = Boolean(state.accessToken);
   authButtons.forEach(btn => {
     btn.disabled = isSyncing;
@@ -383,7 +382,7 @@ function computeDynamicRowHeight(maxRows) {
 }
 
 function getSpanPadY() {
-  return 3;
+  return window.innerWidth <= 760 ? 2 : 3;
 }
 
 function alignSpanLayers(grid) {
@@ -910,10 +909,11 @@ function renderGrid() {
       const dow = new Date(year, month, 1).getDay();
       offset = (dow + 6) % 7;
     }
-    return { year, month, daysInMonth, offset, rows: daysInMonth + offset };
+    return { year, month, daysInMonth, offset };
   });
-  const maxRows = Math.max(...monthMetrics.map(m => m.rows));
-  yearGridEl.classList.toggle('year-grid--compact', state.layout === 'align' && maxRows > 31);
+  // stała liczba wierszy = stała wysokość dnia (Pn–Nd: do 6 pustych + 31 dni)
+  const maxRows = state.layout === 'align' ? 37 : 31;
+  yearGridEl.classList.toggle('year-grid--compact', state.layout === 'align');
 
   const rowH = computeDynamicRowHeight(maxRows);
   const spanPadY = getSpanPadY();
@@ -1191,7 +1191,9 @@ async function handleGoogleButtonClick() {
 async function syncGoogleCalendars() {
   if (!state.accessToken) return connectGoogle();
   if (state.isSyncing) { state.syncPending = true; return; }
+  state.syncFailed = false;
   setGoogleSyncingState(true);
+  setBanner('Synchronizacja...');
   try {
     const res = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
       headers: { Authorization: `Bearer ${state.accessToken}` }
@@ -1243,10 +1245,12 @@ async function syncGoogleCalendars() {
       ...state.events.filter(e => !e.isLocal && failedCals.has(e.calendarId))
     ];
     state.events = [...state.events.filter(e => e.isLocal), ...remoteEvents];
+    state.syncFailed = failedCals.size > 0;
     renderFilters();
     renderGrid();
     setBanner(`Zsynchronizowano ${remoteCals.length} kalendarzy Google (${remoteEvents.length} wydarzeń)${failedCals.size ? `, błędy: ${failedCals.size}` : ''}.`, failedCals.size > 0);
   } catch (err) {
+    state.syncFailed = true;
     setBanner(`Błąd synchronizacji: ${err.message}`, true);
   } finally {
     setGoogleSyncingState(false);
@@ -1424,3 +1428,29 @@ if (cachedToken) {
     setBanner('Wykryto zapisany Client ID — kliknij „Połącz Google”, aby odświeżyć token.');
   }
 }
+
+// Mobile: przesunięcie palcem w górę chowa menu „Opcje”
+const moreMenuEl = moreDropdownEl.querySelector('.dropdown__menu--more');
+let menuSwipe = null;
+
+moreMenuEl.addEventListener('touchstart', e => {
+  menuSwipe = null;
+  if (window.innerWidth > 760 || e.touches.length !== 1) return;
+  // jeśli coś pod palcem można jeszcze przewinąć w dół, gest służy do przewijania
+  for (let el = e.target; el && el !== moreDropdownEl; el = el.parentElement) {
+    const scrollable = /auto|scroll/.test(getComputedStyle(el).overflowY);
+    if (scrollable && el.scrollHeight - el.clientHeight - el.scrollTop > 1) return;
+  }
+  menuSwipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true });
+
+moreMenuEl.addEventListener('touchend', e => {
+  if (!menuSwipe) return;
+  const dx = e.changedTouches[0].clientX - menuSwipe.x;
+  const dy = e.changedTouches[0].clientY - menuSwipe.y;
+  menuSwipe = null;
+  if (dy < -50 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+    document.activeElement?.blur();
+    moreDropdownEl.open = false;
+  }
+}, { passive: true });

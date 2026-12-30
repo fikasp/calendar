@@ -154,6 +154,19 @@ body {
 @keyframes authSpin {
   to { transform: rotate(360deg); }
 }
+.sync-spinner {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--text);
+  animation: authSpin 0.8s linear infinite;
+}
+#syncIndicator:not([class]),
+#syncIndicator[class=""] {
+  display: none;
+}
 
 /* Block: seg-group */
 .seg-group {
@@ -187,7 +200,9 @@ body {
   flex-shrink: 0;
 }
 .dropdown--more {
-  display: inline-block;
+  display: flex;
+  flex-direction: column;
+  height: 30px;
   flex-shrink: 0;
   min-width: 140px;
 }
@@ -218,9 +233,6 @@ body {
 .dropdown__summary:hover {
   border-color: var(--accent);
 }
-.dropdown__label--mobile {
-  display: none;
-}
 .dropdown__menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -239,7 +251,7 @@ body {
   gap: 4px;
 }
 .dropdown__menu--more {
-  top: calc(100% + 8.5px);
+  top: calc(100% + 17.5px);
   left: auto;
   right: 0;
   width: 290px;
@@ -283,7 +295,7 @@ body {
   justify-content: center;
 }
 .dropdown__google {
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 8px;
 }
@@ -856,6 +868,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .btn--syncing::before,
+  .sync-spinner,
   .modal-backdrop,
   .modal,
   .year-grid--animating {
@@ -869,9 +882,6 @@ body {
     padding: 0 6px;
     gap: 6px;
   }
-  .btn--auth-desktop {
-    display: none;
-  }
   .dropdown--more {
     min-width: 0;
   }
@@ -879,18 +889,9 @@ body {
     width: auto;
     justify-content: flex-start;
   }
-  .dropdown__label--desktop {
-    display: none;
-  }
-  .dropdown__label--mobile {
-    display: inline;
-  }
-  .dropdown__google--mobile {
-    display: flex;
-  }
   .dropdown__menu--more {
     position: fixed;
-    top: 47px;
+    top: 54px;
     left: 6px;
     right: 6px;
     width: auto;
@@ -951,5 +952,31 @@ body {
   }
   .year-grid:not(.year-grid--single) .day-axis__num {
     border-right: 0;
+  }
+}
+
+/* Menu sięga najwyżej do dolnej krawędzi kalendarza; lista kalendarzy bez własnego suwaka */
+.dropdown__menu--more {
+  max-height: calc(100dvh - 92px);
+}
+.dropdown__menu--more .dropdown__menu {
+  max-height: none;
+  overflow: visible;
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .dropdown__menu--more {
+    max-height: calc(100dvh - 88px);
+  }
+}
+
+/* Mobile: mniejsze marginesy pionowe pigułek */
+@media (max-width: 760px) {
+  .day-events {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .ev-pill {
+    max-height: calc(var(--row-h) - 4px);
   }
 }

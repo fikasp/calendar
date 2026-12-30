@@ -34,7 +34,7 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 2. Configure the OAuth consent screen. While the app is in testing, add your account as a test user.
 3. Create an **OAuth Client ID** of type *Web application*.
 4. Add your page's address to **Authorized JavaScript origins**.
-5. In the app, open **Więcej opcji → Konfiguracja Google**, paste the Client ID and save.
+5. In the app, open **Opcje → Konfiguracja Google**, paste the Client ID and save.
 
 ---
 
@@ -53,13 +53,17 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 
 ## ⏱️ Version History
 
+* **`v1.2.0`**
+  * Constant row height when moving between months.
+  * Renamed the menu to **Opcje** and aligned it with the calendar.
+  * Calendar list expands fully, menu never extends below the calendar.
+  * Mobile: swipe up to close the menu, tighter event margins.
 * **`v1.1.0`**
   * Split the app into `index.html`, `styles.css` and `script.js`.
   * Added start and end time fields. Editing an event keeps its time.
   * Fixed moving events between calendars, Google sync and daylight saving time handling.
   * Mobile: weekday names in the 1-month view and swiping in the year view.
   * Visual polish: new favicon, wider multi-day bars, better alignment.
-  * Calendar counter now includes Google calendars only.
 * **`v1.0.0`**
   * Initial release: year calendar with a local calendar and Google Calendar sync.
 
