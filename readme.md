@@ -1,5 +1,5 @@
 # Kalendarz roczny
-Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and optional Google Calendar sync. It is a single HTML file written in vanilla JavaScript, with no bundlers or `node_modules`. The interface is in Polish.
+Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and optional Google Calendar sync. It is written in vanilla JavaScript, with no bundlers or `node_modules`. The interface is in Polish.
 
 ## 🔗 Key Features
 
@@ -15,7 +15,9 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 
 ## 🏛️ Project Structure
 
-- `index.html` - markup, styles and application logic
+- `index.html` - markup
+- `styles.css` - styles
+- `script.js` - application logic
 - `README.md` - documentation
 
 ## 📄 Usage Instructions
@@ -24,9 +26,11 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 * **Drag a month header** (or swipe on mobile) to move through months.
 * **Keyboard**: `←` / `→` change the period, `Esc` closes dialogs or cancels a selection.
 
+---
 
 ## 📅 Google Calendar Setup
 
+> [!IMPORTANT]
 > Google sign-in does not work from a `file://` address. Serve the file over **HTTPS** (e.g. GitHub Pages) or from **`http://localhost`**.
 
 1. Create a project in Google Cloud Console and enable the **Google Calendar API**.
@@ -35,6 +39,7 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 4. Add your page's address to **Authorized JavaScript origins**.
 5. In the app, open **Więcej opcji → Konfiguracja Google**, paste the Client ID and save.
 
+---
 
 ## 🔒 Data and Privacy
 
