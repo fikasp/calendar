@@ -514,6 +514,8 @@ function fitMonthHeaders(grid) {
 
 let selectDrag = null;
 let monthPanDrag = null;
+let panSettle = null;      // kończy trwającą animację przesunięcia
+let renderPending = false; // odświeżenie odłożone do końca gestu
 
 function getColWidthPx() {
   const firstCol = yearGridEl.querySelector('.month-col:not(.month-col--peek)');
@@ -525,6 +527,7 @@ function getGapPx(isYearFit) {
 }
 
 function beginMonthPan(startX, immediate = false) {
+  if (panSettle) panSettle();
   const colWidth = getColWidthPx();
   const isYearFit = getEffectiveMonthCount() === 12;
   const gapPx = getGapPx(isYearFit);
@@ -577,29 +580,23 @@ function finishMonthPan(clientX) {
     deltaMonths = dx < 0 ? count : -count;
   }
 
-  if (deltaMonths !== 0) {
-    const exitX = -deltaMonths * drag.stepPx;
-    yearGridEl.classList.add('year-grid--animating');
-    yearGridEl.style.transform = `translate3d(${exitX}px, 0, 0)`;
-    setTimeout(() => {
-      yearGridEl.classList.remove('year-grid--animating');
-      yearGridEl.style.transform = 'translate3d(0, 0, 0)';
-      yearGridEl.style.marginLeft = '0px';
-      gridViewportEl.classList.remove('grid-viewport--panning');
-      clearPeekColumns();
-      stepMonths(deltaMonths);
-    }, 160);
-  } else {
-    yearGridEl.classList.add('year-grid--animating');
+  yearGridEl.classList.add('year-grid--animating');
+  yearGridEl.style.transform = `translate3d(${deltaMonths ? -deltaMonths * drag.stepPx : 0}px, 0, 0)`;
+
+  let timer = null;
+  const settle = () => {
+    clearTimeout(timer);
+    panSettle = null;
+    yearGridEl.classList.remove('year-grid--animating');
     yearGridEl.style.transform = 'translate3d(0, 0, 0)';
-    setTimeout(() => {
-      yearGridEl.classList.remove('year-grid--animating');
-      yearGridEl.style.transform = 'translate3d(0, 0, 0)';
-      yearGridEl.style.marginLeft = '0px';
-      gridViewportEl.classList.remove('grid-viewport--panning');
-      clearPeekColumns();
-    }, 190);
-  }
+    yearGridEl.style.marginLeft = '0px';
+    gridViewportEl.classList.remove('grid-viewport--panning');
+    clearPeekColumns();
+    if (deltaMonths) stepMonths(deltaMonths);
+    else if (renderPending) renderGrid();
+  };
+  panSettle = settle;
+  timer = setTimeout(settle, deltaMonths ? 160 : 190);
 }
 
 function buildMonthColumn({ year, month, daysInMonth, offset }, maxRows, rowH, spanPadY, isYearFit, filteredEvents, calMap, holidays, todayStr, isPeek = false, peekSide = '') {
@@ -961,9 +958,14 @@ window.addEventListener('mouseup', e => {
 });
 
 function renderGrid() {
+  // nie przebudowujemy siatki pod palcem (np. po zakończeniu synchronizacji)
+  if (monthPanDrag || panSettle) {
+    renderPending = true;
+    return;
+  }
+  renderPending = false;
   const slots = getVisibleMonthSlots();
   const isYearFit = getEffectiveMonthCount() === 12;
-  touchCandidate = null;
   yearGridEl.classList.toggle('year-grid--fit', isYearFit);
   yearGridEl.classList.toggle('year-grid--single', slots.length === 1);
   yearGridEl.style.setProperty('--cols', String(slots.length));
@@ -1616,7 +1618,7 @@ if (cachedToken) {
 } else {
   setGoogleSyncingState(false);
   if (state.clientId) {
-    setBanner('Wykryto zapisany Client ID — kliknij „Połącz Google”, aby odświeżyć token.');
+    setBanner('Kliknij „Połącz Google”, aby odświeżyć token.');
   }
 }
 
