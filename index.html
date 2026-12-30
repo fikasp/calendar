@@ -1,0 +1,2526 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kalendarz roczny</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23141416'/%3E%3Cpath d='M9 8v16M16 8v16M23 8v16' stroke='%23f4f4f5' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Play:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0b0c;
+      --panel: #141416;
+      --surface: #1e1f23;
+      --border: #32343a;
+      --text: #f4f4f5;
+      --muted: #9ca3af;
+      --accent: #d4d4d8;
+      --current-blue: #38bdf8;
+      --danger: #ef4444;
+      --weekend: rgba(255, 255, 255, 0.045);
+      --holiday: rgba(245, 158, 11, 0.14);
+      --today: rgba(56, 189, 248, 0.14);
+      --row-h: 26px;
+      --axis-w: 52px;
+      --lane-w: 22px;
+      --min-col-w: 180px;
+    }
+    * {
+      box-sizing: border-box;
+      font-family: "Play", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--border) 88%, var(--accent)) transparent;
+    }
+    *::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    *::-webkit-scrollbar-track {
+      background: color-mix(in srgb, var(--panel) 80%, var(--bg));
+    }
+    *::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+      border: 2px solid color-mix(in srgb, var(--panel) 80%, var(--bg));
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--border) 50%, var(--accent));
+    }
+    *::-webkit-scrollbar-corner {
+      background: var(--panel);
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Block: topbar */
+    .topbar {
+      flex-shrink: 0;
+      height: 48px;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg) 96%, transparent);
+      border-bottom: 1px solid var(--border);
+      padding: 0 10px;
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      overflow: visible;
+    }
+    .topbar__left {
+      flex: 1 1 auto;
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 6px;
+      align-items: center;
+      min-width: 0;
+    }
+    .topbar__right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .topbar__meta {
+      font-size: 13px;
+      color: var(--text);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Block: btn */
+    .btn,
+    .dropdown__select,
+    .search__input,
+    .modal__control {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 13px;
+      white-space: nowrap;
+      height: 30px;
+    }
+    .btn {
+      cursor: pointer;
+    }
+    .btn:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+    .btn:disabled {
+      opacity: 0.72;
+      cursor: wait;
+    }
+    .btn--primary {
+      background: #27272a;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    .btn--danger {
+      background: #450a0a;
+      border-color: var(--danger);
+    }
+    .btn--auth {
+      min-width: 140px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .btn__dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px rgba(34, 197, 94, 0.65);
+      flex-shrink: 0;
+    }
+    .btn--syncing {
+      border-color: var(--accent);
+    }
+    .btn--syncing::before {
+      content: "";
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 2px solid color-mix(in srgb, var(--text) 35%, transparent);
+      border-top-color: var(--text);
+      animation: authSpin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes authSpin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Block: seg-group */
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .seg-group__btn {
+      border: 0;
+      border-right: 1px solid var(--border);
+      border-radius: 0;
+      background: var(--surface);
+      color: var(--muted);
+      padding: 0 8px;
+      cursor: pointer;
+    }
+    .seg-group__btn:last-child {
+      border-right: 0;
+    }
+    .seg-group__btn--active {
+      background: color-mix(in srgb, var(--surface) 90%, var(--accent));
+      color: var(--text);
+      font-weight: 400;
+    }
+
+    /* Block: dropdown */
+    .dropdown {
+      position: relative;
+      flex-shrink: 0;
+    }
+    .dropdown--more {
+      display: inline-block;
+      flex-shrink: 0;
+      min-width: 140px;
+    }
+    .dropdown__summary {
+      list-style: none;
+      cursor: pointer;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0 9px;
+      height: 30px;
+      font-size: 13px;
+      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .dropdown--more .dropdown__summary {
+      width: 100%;
+      justify-content: center;
+    }
+    .dropdown__summary::-webkit-details-marker {
+      display: none;
+    }
+    .dropdown[open] > .dropdown__summary,
+    .dropdown__summary:hover {
+      border-color: var(--accent);
+    }
+    .dropdown__label--mobile {
+      display: none;
+    }
+    .dropdown__menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: 260px;
+      max-height: calc(100dvh - 88px);
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dropdown__menu--more {
+      top: calc(100% + 8.5px);
+      left: auto;
+      right: 0;
+      width: 290px;
+      min-width: 260px;
+      max-width: calc(100vw - 16px);
+      max-height: calc(100dvh - 88px);
+      gap: 8px;
+    }
+    .dropdown__actions {
+      display: flex;
+      gap: 6px;
+      padding-bottom: 6px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .dropdown__actions .btn {
+      flex: 1;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      height: 26px;
+    }
+    .dropdown__body {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+    .dropdown__group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+    .dropdown__group + .dropdown__group {
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .dropdown__group .btn {
+      width: 100%;
+      text-align: center;
+      justify-content: center;
+    }
+    .dropdown__google {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .dropdown__google .btn {
+      width: 100%;
+      text-align: center;
+      justify-content: center;
+    }
+    .dropdown__menu--more .dropdown__select,
+    .dropdown__menu--more .dropdown,
+    .dropdown__menu--more .search {
+      width: 100%;
+      max-width: none;
+    }
+    .dropdown__menu--more .dropdown__select,
+    .dropdown__menu--more .dropdown > .dropdown__summary {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      height: 30px;
+      padding: 0 26px 0 9px;
+      font-size: 13px;
+      line-height: 30px;
+      text-align: left;
+      justify-content: flex-start;
+      background-color: var(--surface);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23f4f4f5' d='M2.5 4.5 6 8l3.5-3.5z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+    }
+    .dropdown__menu--more .dropdown[open] > .dropdown__summary {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23f4f4f5' d='M2.5 7.5 6 4l3.5 3.5z'/%3E%3C/svg%3E");
+    }
+    .dropdown__menu--more .dropdown__menu {
+      position: static;
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+      max-height: 220px;
+      margin-top: 4px;
+      box-shadow: none;
+    }
+    .dropdown__menu .seg-group {
+      display: flex;
+      width: 100%;
+    }
+    .dropdown__menu .seg-group__btn {
+      flex: 1 1 50%;
+      min-width: 0;
+      height: auto;
+      padding: 5px 12px;
+      text-align: center;
+    }
+
+    /* Block: search */
+    .search {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 30px;
+    }
+    .search__input {
+      width: 100%;
+      height: 30px;
+      padding: 5px 30px 5px 9px;
+      text-align: left;
+    }
+    .search__input::placeholder {
+      text-align: left;
+    }
+    .search__clear {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .search__clear--visible {
+      display: inline-flex;
+    }
+    .search__clear:hover:not(:disabled) {
+      color: var(--text);
+      background: color-mix(in srgb, var(--text) 10%, transparent);
+    }
+
+    /* Block: cal-chip */
+    .cal-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      user-select: none;
+      transition: background 120ms ease;
+    }
+    .cal-chip:hover {
+      background: var(--surface);
+    }
+    .cal-chip__checkbox,
+    .modal__checkbox {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      margin: 0;
+      padding: 0;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      transition: background 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
+    }
+    .cal-chip:hover .cal-chip__checkbox,
+    .modal__field:hover .modal__checkbox {
+      border-color: color-mix(in srgb, var(--border) 35%, var(--accent));
+    }
+    .cal-chip__checkbox:checked,
+    .modal__checkbox:checked {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .cal-chip__checkbox:checked::after,
+    .modal__checkbox:checked::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4.5px;
+      height: 8.5px;
+      border: solid #09090b;
+      border-width: 0 2px 2px 0;
+      transform: translate(-55%, -58%) rotate(42deg);
+    }
+    .cal-chip__checkbox:focus-visible,
+    .modal__checkbox:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .cal-chip__dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Block: grid-viewport & year-grid */
+    .grid-viewport {
+      flex: 1;
+      min-height: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 8px 10px;
+      position: relative;
+      display: flex;
+    }
+    .grid-viewport--panning {
+      overflow: hidden;
+      cursor: grabbing;
+    }
+    .grid-viewport--panning .month-col__header {
+      cursor: grabbing;
+    }
+    .year-grid {
+      --cols: 12;
+      flex: 1 0 auto;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(var(--cols), minmax(var(--min-col-w), 1fr));
+      gap: 5px;
+      align-items: stretch;
+      will-change: transform;
+    }
+    .year-grid--fit {
+      --min-col-w: 84px;
+      gap: 4px;
+    }
+    .year-grid--animating {
+      transition: transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Block: month-col */
+    .month-col {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      height: 100%;
+    }
+    .month-col--current {
+      border-color: var(--current-blue);
+    }
+    .month-col--peek {
+      opacity: 0.78;
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--accent) 65%, var(--border));
+      pointer-events: none;
+    }
+    .month-col__header {
+      flex-shrink: 0;
+      height: 30px;
+      padding: 0 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 13.5px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      z-index: 15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: clip;
+      cursor: grab;
+      user-select: none;
+    }
+    .month-col__header:active {
+      cursor: grabbing;
+    }
+    .month-col__body {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding-bottom: 0;
+    }
+
+    /* Block: day-row */
+    .day-row {
+      height: var(--row-h);
+      min-height: 0;
+      flex: 1 1 0;
+      display: grid;
+      grid-template-columns: var(--axis-w) 1fr;
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+      position: relative;
+      cursor: crosshair;
+      user-select: none;
+    }
+    .day-row--first:not(:first-child),
+    .day-row--first.day-row--shifted {
+      border-top: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
+    }
+    .day-row--last {
+      border-bottom: 0;
+    }
+    .year-grid--fit .day-row {
+      grid-template-columns: 30px 1fr;
+    }
+    .day-row--empty {
+      background: rgba(0, 0, 0, 0.35);
+      border-bottom-color: transparent;
+      cursor: default;
+    }
+    .day-row--weekend {
+      background: var(--weekend);
+    }
+    .day-row--holiday {
+      background: var(--holiday);
+    }
+    .day-row--today {
+      background: var(--today);
+    }
+    .day-row--selecting {
+      background: color-mix(in srgb, var(--accent) 26%, transparent) !important;
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    /* Block: day-axis */
+    .day-axis {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      justify-items: center;
+      padding: 0;
+      font-size: 12px;
+      line-height: 1;
+      color: var(--muted);
+      border-right: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+      background: transparent;
+      z-index: 2;
+      min-width: 0;
+    }
+    .year-grid--compact .day-axis {
+      font-size: 10.5px;
+    }
+    .year-grid--compact .day-axis__wd {
+      font-size: 9.5px;
+    }
+    .day-axis__num,
+    .day-axis__wd {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-width: 0;
+    }
+    .day-axis__num {
+      color: var(--text);
+      font-weight: 700;
+      border-right: 1px solid color-mix(in srgb, var(--border) 32%, transparent);
+    }
+    .day-axis__wd {
+      font-size: 10.5px;
+      opacity: 0.78;
+    }
+    .year-grid--fit .day-axis {
+      grid-template-columns: 1fr;
+      font-size: 11px;
+    }
+    .year-grid--fit .day-axis__num {
+      border-right: 0;
+    }
+    .year-grid--fit .day-axis__wd {
+      display: none;
+    }
+
+    /* Block: day-events & ev-pill */
+    .day-events {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: 3px;
+      padding: 3px 4px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .ev-pill {
+      height: 100%;
+      max-height: calc(var(--row-h) - 6px);
+      display: inline-flex;
+      align-items: center;
+      font-size: 12.5px;
+      line-height: 1.15;
+      padding: 0 7px;
+      border-radius: 4px;
+      color: #09090b;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.58);
+      max-width: 100%;
+      flex-shrink: 1;
+      min-width: 0;
+    }
+    .ev-pill__label {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .year-grid--compact .ev-pill {
+      font-size: 10.5px;
+      padding: 0 4px;
+    }
+    .ev-pill--all-day {
+      font-weight: 700;
+    }
+    .ev-pill--timed {
+      font-weight: 400;
+      font-size: 12px;
+      padding: 0 6px;
+      box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.44);
+      border: 1px solid rgba(9, 9, 11, 0.22);
+    }
+    .year-grid--compact .ev-pill--timed {
+      font-size: 10px;
+      padding: 0 3px;
+    }
+    .year-grid--fit .ev-pill {
+      font-size: 11.5px;
+      padding: 0 5px;
+    }
+    .year-grid--fit .ev-pill--timed {
+      font-size: 11px;
+      padding: 0 4px;
+    }
+    .ev-pill--dragging,
+    .ev-span--dragging {
+      opacity: 0.45;
+    }
+
+    /* Block: span-layer & ev-span */
+    .span-layer {
+      position: absolute;
+      top: 0;
+      left: var(--axis-w);
+      bottom: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: 8;
+    }
+    .year-grid--fit .span-layer {
+      left: 30px;
+    }
+    .ev-span {
+      position: absolute;
+      pointer-events: auto;
+      border-radius: 4px;
+      padding: 0 1px;
+      color: #09090b;
+      cursor: pointer;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.58);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ev-span__label {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 12.5px;
+      line-height: 1.1;
+      font-weight: 700;
+      color: #09090b;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 0 1 auto;
+      min-height: 0;
+    }
+    .year-grid--compact .ev-span__label {
+      font-size: 10.5px;
+    }
+    .year-grid--fit .ev-span__label {
+      font-size: 11.5px;
+    }
+
+    /* Block: modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 160ms ease, visibility 160ms ease;
+    }
+    .modal-backdrop--open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      transform: translateY(7px) scale(0.985);
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-backdrop--open .modal {
+      transform: translateY(0) scale(1);
+    }
+    .modal__title {
+      margin: 0;
+    }
+    .modal__title--danger {
+      color: #fca5a5;
+    }
+    .modal__text {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .modal__note {
+      font-size: 13px;
+      color: #fbbf24;
+      display: none;
+    }
+    .modal__note--visible {
+      display: block;
+    }
+    .modal__field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .modal__field--inline {
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+    }
+    .modal__control {
+      height: auto;
+      padding: 7px 10px;
+      font-size: 13.5px;
+    }
+    .modal__actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .modal__actions--end {
+      justify-content: flex-end;
+    }
+    .modal__actions-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* Block: statusbar */
+    .statusbar {
+      flex-shrink: 0;
+      height: 28px;
+      z-index: 35;
+      font-size: 12.5px;
+      padding: 0 14px;
+      border-top: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .statusbar--error {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn--syncing::before,
+      .modal-backdrop,
+      .modal,
+      .year-grid--animating {
+        animation: none;
+        transition: none;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .topbar {
+        padding: 0 6px;
+        gap: 6px;
+      }
+      .btn--auth-desktop {
+        display: none;
+      }
+      .dropdown--more {
+        min-width: 0;
+      }
+      .dropdown--more .dropdown__summary {
+        width: auto;
+        justify-content: flex-start;
+      }
+      .dropdown__label--desktop {
+        display: none;
+      }
+      .dropdown__label--mobile {
+        display: inline;
+      }
+      .dropdown__google--mobile {
+        display: flex;
+      }
+      .dropdown__menu--more {
+        position: fixed;
+        top: 47px;
+        left: 6px;
+        right: 6px;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        max-height: calc(100dvh - 64px);
+      }
+      .grid-viewport {
+        padding: 6px;
+        touch-action: pan-y;
+      }
+      .grid-viewport--year-scroll {
+        touch-action: auto;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .year-grid {
+        --min-col-w: 0px;
+        gap: 4px;
+        grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+      }
+      .year-grid .day-row {
+        grid-template-columns: 28px 1fr;
+      }
+      .year-grid .day-axis {
+        grid-template-columns: 1fr;
+        font-size: 9.5px;
+        padding: 0 2px;
+      }
+      .year-grid .day-axis__wd {
+        display: none;
+      }
+      .year-grid .span-layer {
+        left: 28px;
+      }
+      .year-grid .month-col__header {
+        font-size: 11px;
+        padding: 0 3px;
+      }
+      .year-grid .ev-pill {
+        font-size: 9.5px;
+        padding: 0 4px;
+      }
+      .year-grid .ev-span__label {
+        font-size: 9.5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header id="topbar" class="topbar">
+    <div id="leftToolbar" class="topbar__left">
+      <button id="prevRangeBtn" class="btn" type="button" title="Poprzedni okres (←)">&lt;</button>
+      <button id="todayBtn" class="btn" type="button">Dziś</button>
+      <button id="nextRangeBtn" class="btn" type="button" title="Następny okres (→)">&gt;</button>
+      <strong id="rangeLabel" class="topbar__meta">
+        <span id="rangeLabelText">2026</span>
+      </strong>
+    </div>
+
+    <div id="rightToolbar" class="topbar__right">
+      <button id="authBtnDesktop" class="btn btn--auth btn--auth-desktop" type="button">Połącz Google</button>
+      <details id="moreDropdown" class="dropdown dropdown--more">
+        <summary class="dropdown__summary">
+          <span class="dropdown__label--desktop">Więcej opcji ▾</span>
+          <span class="dropdown__label--mobile">Więcej ▾</span>
+        </summary>
+        <div class="dropdown__menu dropdown__menu--more">
+          <div class="dropdown__body">
+            <div class="dropdown__group">
+              <div class="search">
+                <input id="searchInput" class="search__input" type="text" placeholder="Szukaj wydarzenia..." />
+                <button id="searchClearBtn" class="search__clear" type="button" title="Wyczyść wyszukiwanie" aria-label="Wyczyść wyszukiwanie">&times;</button>
+              </div>
+            </div>
+
+            <div class="dropdown__group">
+              <select id="monthsCountSelect" class="dropdown__select" aria-label="Liczba wyświetlanych miesięcy">
+                <option value="auto">Zakres automatyczny</option>
+                <option value="1">Zakres 1 miesiąca</option>
+                <option value="2">Zakres 2 miesięcy</option>
+                <option value="3">Zakres 3 miesięcy</option>
+                <option value="4">Zakres 4 miesięcy</option>
+                <option value="6">Zakres 6 miesięcy</option>
+                <option value="12">Zakres 12 miesięcy</option>
+                <option value="year">Zakres roku</option>
+              </select>
+
+              <details id="calendarDropdown" class="dropdown">
+                <summary id="calendarSummary" class="dropdown__summary">Kalendarze</summary>
+                <div id="calendarMenu" class="dropdown__menu">
+                  <div class="dropdown__actions">
+                    <button id="selectAllCalsBtn" class="btn" type="button">Zaznacz wszystkie</button>
+                    <button id="clearAllCalsBtn" class="btn" type="button">Odznacz</button>
+                  </div>
+                  <div id="calendarListItems"></div>
+                </div>
+              </details>
+            </div>
+
+            <div class="dropdown__group">
+              <div class="seg-group" role="group" aria-label="Filtr wydarzeń">
+                <button id="durAllBtn" class="seg-group__btn" data-duration="all" type="button">Wszystkie</button>
+                <button id="durAllDayBtn" class="seg-group__btn" data-duration="all-day" type="button">Całodniowe</button>
+              </div>
+
+              <div class="seg-group" role="group" aria-label="Layout kolumn">
+                <button id="modeCalendarBtn" class="seg-group__btn" data-layout="calendar" type="button">1–31</button>
+                <button id="modeAlignBtn" class="seg-group__btn" data-layout="align" type="button">Pn–Nd</button>
+              </div>
+            </div>
+
+            <div class="dropdown__group">
+              <button id="settingsBtn" class="btn" type="button">Konfiguracja Google</button>
+
+              <div id="mobileGoogleSlot" class="dropdown__google dropdown__google--mobile">
+                <button id="authBtnMobile" class="btn btn--auth" type="button">Połącz Google</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <div id="gridViewport" class="grid-viewport">
+    <main id="yearGrid" class="year-grid"></main>
+  </div>
+
+  <footer id="statusBanner" class="statusbar">
+    <span id="statusText" class="statusbar__text">Gotowe. Kliknij lub przeciągnij po dniach, aby dodać wydarzenie.</span>
+  </footer>
+
+  <div id="eventModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 id="eventModalTitle" class="modal__title">Wydarzenie</h3>
+      <label class="modal__field">Tytuł <input id="evTitle" class="modal__control" type="text" required /></label>
+      <label class="modal__field">Kalendarz <select id="evCalendar" class="modal__control"></select></label>
+      <label class="modal__field">Data rozpoczęcia <input id="evStart" class="modal__control" type="date" required /></label>
+      <label class="modal__field evTimeField">Godzina rozpoczęcia <input id="evStartTime" class="modal__control" type="time" /></label>
+      <label class="modal__field">Data zakończenia (włącznie) <input id="evEnd" class="modal__control" type="date" required /></label>
+      <label class="modal__field evTimeField">Godzina zakończenia <input id="evEndTime" class="modal__control" type="time" /></label>
+      <label class="modal__field modal__field--inline">
+        <input id="evAllDay" class="modal__checkbox" type="checkbox" checked /> Wydarzenie całodniowe
+      </label>
+      <div id="evReadonlyNote" class="modal__note">
+        Ten kalendarz jest tylko do odczytu.
+      </div>
+      <div class="modal__actions">
+        <button id="deleteEventBtn" class="btn btn--danger" type="button">Usuń</button>
+        <div class="modal__actions-group">
+          <button id="cancelEventBtn" class="btn" type="button">Anuluj</button>
+          <button id="saveEventBtn" class="btn btn--primary" type="button">Zapisz</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmDeleteModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 class="modal__title modal__title--danger">Potwierdź usunięcie</h3>
+      <p id="confirmDeleteText" class="modal__text"></p>
+      <div class="modal__actions modal__actions--end">
+        <button id="cancelDeleteBtn" class="btn" type="button">Zostaw</button>
+        <button id="confirmDeleteBtn" class="btn btn--danger" type="button">Usuń trwale</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 class="modal__title">Konfiguracja Google</h3>
+      <label class="modal__field">OAuth Client ID <input id="clientIdInput" class="modal__control" type="text" placeholder="...apps.googleusercontent.com" /></label>
+      <label class="modal__field modal__field--inline">
+        <input id="readonlyScopeCheckbox" class="modal__checkbox" type="checkbox" /> Tylko do odczytu (bezpieczny podgląd)
+      </label>
+      <div class="modal__actions">
+        <button id="disconnectGoogleBtn" class="btn btn--danger" type="button">Rozłącz Google</button>
+        <div class="modal__actions-group">
+          <button id="closeSettingsBtn" class="btn" type="button">Zamknij</button>
+          <button id="saveSettingsBtn" class="btn btn--primary" type="button">Zapisz</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    const MONTH_NAMES = [
+      'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
+      'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'
+    ];
+    const MONTH_SHORT_NAMES = [
+      'Sty', 'Lut', 'Mar', 'Kwi', 'Maj', 'Cze',
+      'Lip', 'Sie', 'Wrz', 'Paź', 'Lis', 'Gru'
+    ];
+    const STORAGE_KEY = 'vertical_cal_state_v4';
+    const TOKEN_KEY = 'gcal_token_cache_v1';
+    const MONTHS_KEY = 'vertical_cal_months_v1';
+    const LAYOUT_KEY = 'vertical_cal_layout_v1';
+    const DURATION_KEY = 'vertical_cal_duration_v1';
+    const HEADER_H = 30;
+    const LANE_W = 22;
+    const AXIS_W = 52;
+    const SPAN_MARGIN_X = 4;
+    const HEADER_DRAG_THRESHOLD = 6;
+    const TOUCH_PAN_THRESHOLD = 18;
+
+    const now = new Date();
+    const savedLayout = localStorage.getItem(LAYOUT_KEY);
+    const savedDuration = localStorage.getItem(DURATION_KEY);
+    const savedMonths = localStorage.getItem(MONTHS_KEY);
+
+    const state = {
+      year: now.getFullYear(),
+      startMonth: now.getMonth(),
+      yearWindowStartMonth: 0,
+      monthsCount: savedMonths || 'auto',
+      layout: savedLayout === 'align' ? 'align' : 'calendar',
+      durationFilter: savedDuration === 'all-day' ? 'all-day' : 'all',
+      search: '',
+      clientId: localStorage.getItem('gcal_client_id') || '',
+      readonlyScope: localStorage.getItem('gcal_readonly') === '1',
+      accessToken: null,
+      rowHeight: 26,
+      calendars: [
+        { id: 'local-main', summary: 'Kalendarz lokalny', backgroundColor: '#52525b', accessRole: 'owner', isLocal: true }
+      ],
+      hiddenCalendars: new Set(),
+      events: [],
+      editingEventId: null,
+      pendingDeleteEvent: null,
+      isSyncing: false
+    };
+
+    const monthsCountSelectEl = document.getElementById('monthsCountSelect');
+    const searchInputEl = document.getElementById('searchInput');
+    const searchClearBtnEl = document.getElementById('searchClearBtn');
+    const moreDropdownEl = document.getElementById('moreDropdown');
+    const gridViewportEl = document.getElementById('gridViewport');
+    const yearGridEl = document.getElementById('yearGrid');
+    const rangeLabelTextEl = document.getElementById('rangeLabelText');
+    const disconnectGoogleBtnEl = document.getElementById('disconnectGoogleBtn');
+    const authButtons = [
+      document.getElementById('authBtnDesktop'),
+      document.getElementById('authBtnMobile')
+    ].filter(Boolean);
+
+    let renderMetricsCache = null;
+    let touchCandidate = null;
+
+    function syncSearchClearButton() {
+      searchClearBtnEl.classList.toggle('search__clear--visible', searchInputEl.value.length > 0);
+    }
+
+    function setGoogleSyncingState(isSyncing) {
+      state.isSyncing = isSyncing;
+      const connected = Boolean(state.accessToken);
+      authButtons.forEach(btn => {
+        btn.disabled = isSyncing;
+        btn.classList.toggle('btn--syncing', isSyncing);
+        btn.setAttribute('aria-busy', isSyncing ? 'true' : 'false');
+        btn.innerHTML = '';
+        if (isSyncing) {
+          btn.textContent = 'Synchronizuję...';
+        } else if (connected) {
+          const dot = document.createElement('span');
+          dot.className = 'btn__dot';
+          dot.setAttribute('aria-hidden', 'true');
+          btn.append(dot, document.createTextNode('Google OK'));
+        } else {
+          btn.textContent = 'Połącz Google';
+        }
+      });
+      disconnectGoogleBtnEl.disabled = isSyncing || !connected;
+    }
+
+    function disconnectGoogle() {
+      const tokenToRevoke = state.accessToken;
+      state.accessToken = null;
+      localStorage.removeItem(TOKEN_KEY);
+      if (tokenToRevoke && window.google?.accounts?.oauth2?.revoke) {
+        try { google.accounts.oauth2.revoke(tokenToRevoke, () => {}); } catch {}
+      }
+      state.calendars = state.calendars.filter(c => c.isLocal);
+      state.events = state.events.filter(e => e.isLocal);
+      state.hiddenCalendars = new Set([...state.hiddenCalendars].filter(id => id.startsWith('local-')));
+      saveLocalState();
+      setGoogleSyncingState(false);
+      renderFilters();
+      renderGrid();
+      setBanner('Rozłączono konto Google.');
+    }
+
+    moreDropdownEl.addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      if (!btn || btn.closest('.seg-group') || btn.closest('.dropdown__actions') || btn.id === 'searchClearBtn') return;
+      requestAnimationFrame(() => {
+        moreDropdownEl.open = false;
+      });
+    });
+
+    function syncSegmentedUI() {
+      document.querySelectorAll('[data-layout]').forEach(b => b.classList.toggle('seg-group__btn--active', b.dataset.layout === state.layout));
+      document.querySelectorAll('[data-duration]').forEach(b => b.classList.toggle('seg-group__btn--active', b.dataset.duration === state.durationFilter));
+    }
+
+    function getEffectiveMonthCount() {
+      if (state.monthsCount === 'year' || state.monthsCount === '12') return 12;
+      if (state.monthsCount !== 'auto') return Math.max(1, Math.min(12, Number(state.monthsCount) || 12));
+      const w = window.innerWidth || 1280;
+      if (w < 540) return 1;
+      if (w < 820) return 2;
+      if (w < 1120) return 3;
+      if (w < 1500) return 4;
+      if (w < 1950) return 6;
+      return 12;
+    }
+
+    function isMobileFullYearMode() {
+      return window.innerWidth <= 760 && getEffectiveMonthCount() === 12;
+    }
+
+    function getVisibleMonthSlots() {
+      const count = getEffectiveMonthCount();
+      const baseMonth = state.monthsCount === 'year' ? state.yearWindowStartMonth : state.startMonth;
+      const slots = [];
+      for (let i = 0; i < count; i++) {
+        const total = state.year * 12 + baseMonth + i;
+        slots.push({ year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 });
+      }
+      return slots;
+    }
+
+    function getSyncWindow(slots) {
+      if (!slots.length) {
+        return {
+          timeMin: new Date(Date.UTC(state.year, 0, 1)).toISOString(),
+          timeMax: new Date(Date.UTC(state.year, 11, 31, 23, 59, 59)).toISOString(),
+          label: `${state.year}`
+        };
+      }
+      const first = slots[0];
+      const last = slots[slots.length - 1];
+      const minDate = new Date(Date.UTC(first.year, first.month - 1, 1, 0, 0, 0));
+      const maxDate = new Date(Date.UTC(last.year, last.month + 2, 0, 23, 59, 59));
+      const label = first.year === last.year ? `${first.year}` : `${first.year}–${last.year}`;
+      return { timeMin: minDate.toISOString(), timeMax: maxDate.toISOString(), label };
+    }
+
+    function saveTokenCache(token, expiresInSec) {
+      const expiresAt = Date.now() + Math.max(60, (expiresInSec || 3600) - 60) * 1000;
+      localStorage.setItem(TOKEN_KEY, JSON.stringify({ token, expiresAt }));
+    }
+
+    function loadTokenCache() {
+      try {
+        const raw = localStorage.getItem(TOKEN_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data.token || !data.expiresAt || Date.now() >= data.expiresAt) {
+          localStorage.removeItem(TOKEN_KEY);
+          return null;
+        }
+        return data.token;
+      } catch {
+        return null;
+      }
+    }
+
+    function setBanner(msg, isError = false) {
+      const bar = document.getElementById('statusBanner');
+      document.getElementById('statusText').textContent = msg || 'Gotowe.';
+      bar.classList.toggle('statusbar--error', Boolean(isError));
+    }
+
+    function parseLocalDate(str) {
+      if (!str) return new Date();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+        const [y, m, d] = str.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+      const d = new Date(str);
+      return Number.isNaN(d.getTime()) ? new Date() : d;
+    }
+
+    function formatDateInput(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getStartMinutes(ev) {
+      if (ev.isAllDay) return -1;
+      const d = new Date(ev.start);
+      if (Number.isNaN(d.getTime())) return 0;
+      return d.getHours() * 60 + d.getMinutes();
+    }
+
+    function formatTimeLabel(ev) {
+      if (ev.isAllDay) return '';
+      const d = new Date(ev.start);
+      if (Number.isNaN(d.getTime())) return '';
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function compareDayEvents(a, b) {
+      const aAllDay = a.isAllDay ? 0 : 1;
+      const bAllDay = b.isAllDay ? 0 : 1;
+      if (aAllDay !== bAllDay) return aAllDay - bAllDay;
+      if (!a.isAllDay && !b.isAllDay) {
+        const minDiff = getStartMinutes(a) - getStartMinutes(b);
+        if (minDiff !== 0) return minDiff;
+      }
+      return (a.title || '').localeCompare(b.title || '', 'pl');
+    }
+
+    function seedDemoEvents() {
+      const y = state.year;
+      state.events = [
+        { id: 'demo-1', calendarId: 'local-main', title: 'Spotkanie robocze', start: `${y}-02-10T10:00:00`, end: `${y}-02-10T11:30:00`, isAllDay: false, isLocal: true },
+        { id: 'demo-2', calendarId: 'local-main', title: 'Urlop w górach', start: `${y}-05-01`, end: `${y}-05-07`, isAllDay: true, isLocal: true },
+        { id: 'demo-3', calendarId: 'local-main', title: 'Konferencja', start: `${y}-09-14T09:00:00`, end: `${y}-09-17T17:00:00`, isAllDay: false, isLocal: true }
+      ];
+    }
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return seedDemoEvents();
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.events)) {
+          state.events = parsed.events
+            .filter(Boolean)
+            .map(ev => ev.calendarId === 'local-trips' ? { ...ev, calendarId: 'local-main' } : ev);
+        }
+        if (Array.isArray(parsed.hiddenCalendars)) {
+          state.hiddenCalendars = new Set(parsed.hiddenCalendars.filter(id => id !== 'local-trips'));
+        }
+      } catch {
+        seedDemoEvents();
+      }
+    }
+
+    function saveLocalState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          events: state.events.filter(e => e.isLocal),
+          hiddenCalendars: [...state.hiddenCalendars]
+        }));
+      } catch {}
+    }
+
+    function getEventDayRange(ev) {
+      const startObj = parseLocalDate(ev.start);
+      const startDay = new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate());
+      let endObj = ev.end ? parseLocalDate(ev.end) : new Date(startObj);
+      if (ev.isAllDay && /^\d{4}-\d{2}-\d{2}$/.test(ev.end || '')) {
+        endObj = new Date(endObj.getFullYear(), endObj.getMonth(), endObj.getDate() - 1);
+      } else if (!ev.isAllDay && endObj > startObj) {
+        endObj = new Date(endObj.getTime() - 1);
+      }
+      const endDay = new Date(endObj.getFullYear(), endObj.getMonth(), endObj.getDate());
+      if (endDay < startDay) return { startDay, endDay: startDay, spanDays: 1 };
+      return { startDay, endDay, spanDays: Math.round((endDay - startDay) / 86_400_000) + 1 };
+    }
+
+    function getSpanDays(ev) { return getEventDayRange(ev).spanDays; }
+
+    function matchesDurationFilter(ev) {
+      if (state.durationFilter === 'all') return true;
+      if (state.durationFilter === 'all-day') return Boolean(ev.isAllDay) || getSpanDays(ev) >= 2;
+      return true;
+    }
+
+    function getEasterSunday(year) {
+      const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+      const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31);
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(year, month - 1, day);
+    }
+
+    function getPolishHolidays(year) {
+      const map = new Map([
+        [`${year}-01-01`, 'Nowy Rok'],
+        [`${year}-01-06`, 'Święto Trzech Króli'],
+        [`${year}-05-01`, 'Święto Pracy'],
+        [`${year}-05-03`, 'Święto Konstytucji 3 Maja'],
+        [`${year}-08-15`, 'Wniebowzięcie NMP'],
+        [`${year}-11-01`, 'Wszystkich Świętych'],
+        [`${year}-11-11`, 'Narodowe Święto Niepodległości'],
+        [`${year}-12-24`, 'Wigilia Bożego Narodzenia'],
+        [`${year}-12-25`, 'Boże Narodzenie (pierwszy dzień)'],
+        [`${year}-12-26`, 'Boże Narodzenie (drugi dzień)']
+      ]);
+      const easter = getEasterSunday(year);
+      const addDays = (d, n) => formatDateInput(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+      map.set(addDays(easter, 0), 'Wielkanoc (Niedziela Wielkanocna)');
+      map.set(addDays(easter, 1), 'Poniedziałek Wielkanocny');
+      map.set(addDays(easter, 49), 'Zielone Świątki');
+      map.set(addDays(easter, 60), 'Boże Ciało');
+      return map;
+    }
+
+    function isCalendarReadonly(calId) {
+      const cal = state.calendars.find(c => c.id === calId);
+      if (!cal) return false;
+      if (state.readonlyScope && !cal.isLocal) return true;
+      return cal.accessRole === 'reader' || cal.accessRole === 'freeBusyReader';
+    }
+
+    function getFilteredEvents() {
+      const q = state.search.trim().toLowerCase();
+      return state.events.filter(ev => {
+        if (state.hiddenCalendars.has(ev.calendarId)) return false;
+        if (!matchesDurationFilter(ev)) return false;
+        if (q && !(ev.title || '').toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function renderFilters() {
+      const listEl = document.getElementById('calendarListItems');
+      listEl.innerHTML = '';
+      let activeCount = 0;
+
+      state.calendars.forEach(cal => {
+        const checked = !state.hiddenCalendars.has(cal.id);
+        if (checked) activeCount++;
+        const label = document.createElement('label');
+        label.className = 'cal-chip';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'cal-chip__checkbox';
+        cb.checked = checked;
+        cb.addEventListener('change', () => {
+          if (cb.checked) state.hiddenCalendars.delete(cal.id);
+          else state.hiddenCalendars.add(cal.id);
+          saveLocalState();
+          renderFilters();
+          renderGrid();
+        });
+        const dot = document.createElement('span');
+        dot.className = 'cal-chip__dot';
+        dot.style.background = cal.backgroundColor || '#52525b';
+        const roBadge = isCalendarReadonly(cal.id) ? ' (tylko odczyt)' : '';
+        label.append(cb, dot, document.createTextNode((cal.summary || cal.id) + roBadge));
+        listEl.appendChild(label);
+      });
+
+      document.getElementById('calendarSummary').textContent = `Kalendarze (${activeCount}/${state.calendars.length})`;
+
+      const select = document.getElementById('evCalendar');
+      const selected = select.value;
+      select.innerHTML = '';
+      state.calendars.forEach(cal => {
+        const opt = document.createElement('option');
+        opt.value = cal.id;
+        opt.textContent = cal.summary || cal.id;
+        select.appendChild(opt);
+      });
+      if (state.calendars.some(c => c.id === selected)) select.value = selected;
+    }
+
+    function computeDynamicRowHeight(maxRows) {
+      const colChrome = HEADER_H + 2;
+      const available = Math.max(120, gridViewportEl.clientHeight - 16 - colChrome);
+      return available / Math.max(1, maxRows);
+    }
+
+    function getSpanPadY() {
+      return 3;
+    }
+
+    function alignSpanLayers(grid) {
+      grid.querySelectorAll('.month-col__body').forEach(body => {
+        const layer = body.querySelector('.span-layer');
+        if (!layer) return;
+        const bars = layer.querySelectorAll('.ev-span[data-r-start][data-r-end]');
+        if (!bars.length) return;
+        const bodyRect = body.getBoundingClientRect();
+        const rows = body.children;
+        const padY = getSpanPadY();
+
+        bars.forEach(bar => {
+          const rStart = Number(bar.dataset.rStart);
+          const rEnd = Number(bar.dataset.rEnd);
+          const firstRow = rows[rStart];
+          const lastRow = rows[rEnd];
+          if (!firstRow || !lastRow) return;
+
+          const r1 = firstRow.getBoundingClientRect();
+          const r2 = lastRow.getBoundingClientRect();
+          const topPx = (r1.top - bodyRect.top) + firstRow.clientTop + padY;
+          const borderBottom = parseFloat(getComputedStyle(lastRow).borderBottomWidth) || 0;
+          const bottomPx = (r2.bottom - bodyRect.top) - borderBottom - padY;
+          bar.style.top = `${topPx}px`;
+          bar.style.height = `${Math.max(12, bottomPx - topPx)}px`;
+        });
+      });
+    }
+
+    function fitMonthHeaders(grid) {
+      grid.querySelectorAll('.month-col__header[data-month]').forEach(header => {
+        const month = Number(header.dataset.month);
+        const year = Number(header.dataset.year);
+        const isYearFit = grid.classList.contains('year-grid--fit');
+        const fullLabel = isYearFit ? MONTH_NAMES[month] : `${MONTH_NAMES[month]} ${year}`;
+        const shortLabel = isYearFit ? MONTH_SHORT_NAMES[month] : `${MONTH_SHORT_NAMES[month]} ${year}`;
+
+        header.textContent = fullLabel;
+        if (header.scrollWidth > header.clientWidth + 1) {
+          header.textContent = shortLabel;
+        }
+      });
+    }
+
+    let selectDrag = null;
+    let monthPanDrag = null;
+
+    function getColWidthPx() {
+      const firstCol = yearGridEl.querySelector('.month-col:not(.month-col--peek)');
+      return firstCol ? firstCol.getBoundingClientRect().width : 120;
+    }
+
+    function getGapPx(isYearFit) {
+      return window.innerWidth <= 760 ? 4 : (isYearFit ? 4 : 5);
+    }
+
+    function beginMonthPan(startX, immediate = false) {
+      const colWidth = getColWidthPx();
+      const isYearFit = getEffectiveMonthCount() === 12;
+      const gapPx = getGapPx(isYearFit);
+      monthPanDrag = {
+        startX,
+        colWidth,
+        gapPx,
+        stepPx: colWidth + gapPx,
+        moved: immediate,
+        peekSide: null,
+        peekCount: 0
+      };
+      if (immediate) {
+        gridViewportEl.classList.add('grid-viewport--panning');
+      }
+    }
+
+    function updateMonthPan(clientX) {
+      if (!monthPanDrag) return;
+      const dx = clientX - monthPanDrag.startX;
+      if (!monthPanDrag.moved && Math.abs(dx) >= HEADER_DRAG_THRESHOLD) {
+        monthPanDrag.moved = true;
+        gridViewportEl.classList.add('grid-viewport--panning');
+      }
+      if (!monthPanDrag.moved) return;
+
+      const side = dx < 0 ? 'next' : 'prev';
+      const neededPeeks = Math.min(12, Math.max(1, Math.ceil(Math.abs(dx) / monthPanDrag.stepPx)));
+
+      if (monthPanDrag.peekSide !== side || monthPanDrag.peekCount !== neededPeeks) {
+        monthPanDrag.peekSide = side;
+        monthPanDrag.peekCount = neededPeeks;
+        syncPeekColumns(side, neededPeeks);
+      }
+
+      yearGridEl.style.transform = `translate3d(${dx}px, 0, 0)`;
+    }
+
+    function finishMonthPan(clientX) {
+      if (!monthPanDrag) return;
+      const drag = monthPanDrag;
+      monthPanDrag = null;
+      const dx = clientX - drag.startX;
+      const minThreshold = Math.max(24, drag.colWidth * 0.22);
+
+      let deltaMonths = 0;
+      if (drag.moved && Math.abs(dx) >= minThreshold) {
+        const rawCount = Math.round(Math.abs(dx) / drag.stepPx);
+        const count = Math.max(1, rawCount);
+        deltaMonths = dx < 0 ? count : -count;
+      }
+
+      if (deltaMonths !== 0) {
+        const exitX = -deltaMonths * drag.stepPx;
+        yearGridEl.classList.add('year-grid--animating');
+        yearGridEl.style.transform = `translate3d(${exitX}px, 0, 0)`;
+        setTimeout(() => {
+          yearGridEl.classList.remove('year-grid--animating');
+          yearGridEl.style.transform = 'translate3d(0, 0, 0)';
+          yearGridEl.style.marginLeft = '0px';
+          gridViewportEl.classList.remove('grid-viewport--panning');
+          clearPeekColumns();
+          stepMonths(deltaMonths);
+        }, 160);
+      } else {
+        yearGridEl.classList.add('year-grid--animating');
+        yearGridEl.style.transform = 'translate3d(0, 0, 0)';
+        setTimeout(() => {
+          yearGridEl.classList.remove('year-grid--animating');
+          yearGridEl.style.transform = 'translate3d(0, 0, 0)';
+          yearGridEl.style.marginLeft = '0px';
+          gridViewportEl.classList.remove('grid-viewport--panning');
+          clearPeekColumns();
+        }, 190);
+      }
+    }
+
+    function buildMonthColumn({ year, month, daysInMonth, offset }, maxRows, rowH, spanPadY, isYearFit, filteredEvents, calMap, holidays, todayStr, isPeek = false, peekSide = '') {
+      const isMobile = window.innerWidth <= 760;
+      const laneW = isYearFit ? 22 : LANE_W;
+      const axisW = isMobile ? 28 : (isYearFit ? 30 : AXIS_W);
+      const todayDate = parseLocalDate(todayStr);
+      const isCurrentMonth = year === todayDate.getFullYear() && month === todayDate.getMonth();
+
+      const col = document.createElement('section');
+      col.className = 'month-col';
+      if (isCurrentMonth && !isPeek) {
+        col.classList.add('month-col--current');
+      }
+      if (isPeek) {
+        col.classList.add('month-col--peek', peekSide === 'prev' ? 'month-col--peek-prev' : 'month-col--peek-next');
+      }
+
+      const header = document.createElement('div');
+      header.className = 'month-col__header';
+      header.dataset.month = String(month);
+      header.dataset.year = String(year);
+      header.textContent = isYearFit ? MONTH_NAMES[month] : `${MONTH_NAMES[month]} ${year}`;
+      header.title = `${MONTH_NAMES[month]} ${year} — przeciągnij, aby przesunąć o miesiące`;
+      if (!isPeek) {
+        header.addEventListener('mousedown', e => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          beginMonthPan(e.clientX, false);
+        });
+      }
+      col.appendChild(header);
+
+      const body = document.createElement('div');
+      body.className = 'month-col__body';
+
+      const monthStart = new Date(year, month, 1);
+      const monthEnd = new Date(year, month, daysInMonth);
+      const singleEventsByDay = new Map();
+      const spanSegments = [];
+
+      filteredEvents.forEach(ev => {
+        const { startDay, endDay, spanDays } = getEventDayRange(ev);
+        if (endDay < monthStart || startDay > monthEnd) return;
+        const segStart = startDay < monthStart ? monthStart : startDay;
+        const segEnd = endDay > monthEnd ? monthEnd : endDay;
+        const rStart = offset + segStart.getDate() - 1;
+        const rEnd = offset + segEnd.getDate() - 1;
+
+        if (spanDays >= 2) spanSegments.push({ ev, rStart, rEnd, span: rEnd - rStart + 1 });
+        else {
+          const dKey = segStart.getDate();
+          if (!singleEventsByDay.has(dKey)) singleEventsByDay.set(dKey, []);
+          singleEventsByDay.get(dKey).push(ev);
+        }
+      });
+
+      spanSegments.sort((a, b) => a.rStart - b.rStart || b.span - a.span);
+      const laneEnds = [];
+      spanSegments.forEach(seg => {
+        let lane = laneEnds.findIndex(endRow => endRow < seg.rStart);
+        if (lane === -1) { lane = laneEnds.length; laneEnds.push(seg.rEnd); }
+        else laneEnds[lane] = seg.rEnd;
+        seg.lane = lane;
+      });
+
+      const rowLaneCounts = new Array(maxRows).fill(0);
+      spanSegments.forEach(seg => {
+        for (let r = seg.rStart; r <= seg.rEnd; r++) {
+          rowLaneCounts[r] = Math.max(rowLaneCounts[r], seg.lane + 1);
+        }
+      });
+
+      for (let r = 0; r < maxRows; r++) {
+        const dayNum = r - offset + 1;
+        const row = document.createElement('div');
+        row.className = 'day-row';
+        if (r === maxRows - 1) row.classList.add('day-row--last');
+
+        if (dayNum < 1 || dayNum > daysInMonth) {
+          row.classList.add('day-row--empty');
+          body.appendChild(row);
+          continue;
+        }
+
+        if (dayNum === 1) {
+          row.classList.add('day-row--first');
+          if (offset > 0) row.classList.add('day-row--shifted');
+        }
+
+        const dateObj = new Date(year, month, dayNum);
+        const dateStr = formatDateInput(dateObj);
+        row.dataset.date = dateStr;
+        const dow = dateObj.getDay();
+        if (dow === 0 || dow === 6) row.classList.add('day-row--weekend');
+        const holidayName = holidays.get(dateStr);
+        if (holidayName) {
+          row.classList.add('day-row--holiday');
+          row.title = holidayName;
+        }
+        if (dateStr === todayStr) row.classList.add('day-row--today');
+
+        const axis = document.createElement('div');
+        axis.className = 'day-axis';
+        const wd = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb'][dow];
+        axis.innerHTML = `<span class="day-axis__num">${dayNum}</span><span class="day-axis__wd">${wd}</span>`;
+
+        const slot = document.createElement('div');
+        slot.className = 'day-events';
+        const activeLanes = rowLaneCounts[r] || 0;
+        if (activeLanes > 0) slot.style.paddingLeft = `${activeLanes * laneW + SPAN_MARGIN_X + 2}px`;
+
+        if (!isPeek) {
+          row.addEventListener('mousedown', e => {
+            if (e.button !== 0) return;
+            if (e.target.closest('.ev-pill, .ev-span')) return;
+            e.preventDefault();
+            selectDrag = { bodyEl: body, startDate: dateStr, endDate: dateStr };
+            updateSelectionHighlight();
+          });
+          row.addEventListener('mouseenter', () => {
+            if (!selectDrag || selectDrag.bodyEl !== body) return;
+            selectDrag.endDate = dateStr;
+            updateSelectionHighlight();
+          });
+
+          row.addEventListener('dragover', e => e.preventDefault());
+          row.addEventListener('drop', async e => {
+            e.preventDefault();
+            const evId = e.dataTransfer.getData('text/plain');
+            await moveEventToDate(evId, dateStr);
+          });
+        }
+
+        const dayEvents = [...(singleEventsByDay.get(dayNum) || [])].sort(compareDayEvents);
+        dayEvents.forEach(ev => {
+          const pill = document.createElement('div');
+          const isAllDay = Boolean(ev.isAllDay);
+          pill.className = `ev-pill ${isAllDay ? 'ev-pill--all-day' : 'ev-pill--timed'}`;
+          const cal = calMap.get(ev.calendarId);
+          pill.style.background = (cal && cal.backgroundColor) || '#52525b';
+          const timeLabel = formatTimeLabel(ev);
+          const pillText = timeLabel ? `${timeLabel} ${ev.title}` : ev.title;
+          const lbl = document.createElement('span');
+          lbl.className = 'ev-pill__label';
+          lbl.textContent = pillText;
+          pill.appendChild(lbl);
+          pill.title = timeLabel ? `${timeLabel} ${ev.title} — ${ev.start}` : `${ev.title} — ${ev.start}`;
+          if (!isPeek) {
+            const ro = isCalendarReadonly(ev.calendarId);
+            pill.draggable = !ro;
+            pill.addEventListener('dragstart', e => { pill.classList.add('ev-pill--dragging'); e.dataTransfer.setData('text/plain', ev.id); });
+            pill.addEventListener('dragend', () => pill.classList.remove('ev-pill--dragging'));
+            pill.addEventListener('click', e => { e.stopPropagation(); openEventModal(ev); });
+          }
+          slot.appendChild(pill);
+        });
+
+        row.append(axis, slot);
+        body.appendChild(row);
+      }
+
+      if (spanSegments.length > 0) {
+        const layer = document.createElement('div');
+        layer.className = 'span-layer';
+        layer.style.left = `${axisW}px`;
+        spanSegments.forEach(seg => {
+          const bar = document.createElement('div');
+          bar.className = 'ev-span';
+          bar.dataset.rStart = String(seg.rStart);
+          bar.dataset.rEnd = String(seg.rEnd);
+          const cal = calMap.get(seg.ev.calendarId);
+          bar.style.background = (cal && cal.backgroundColor) || '#3f3f46';
+          bar.style.top = `${seg.rStart * rowH + spanPadY}px`;
+          bar.style.height = `${Math.max(12, seg.span * rowH - spanPadY * 2)}px`;
+          bar.style.left = `${seg.lane * laneW + SPAN_MARGIN_X}px`;
+          bar.style.width = `${laneW - SPAN_MARGIN_X + 1}px`;
+          bar.title = `${seg.ev.title} (${seg.ev.start} → ${seg.ev.end || seg.ev.start})`;
+
+          const lbl = document.createElement('span');
+          lbl.className = 'ev-span__label';
+          lbl.textContent = seg.ev.title;
+          bar.appendChild(lbl);
+
+          if (!isPeek) {
+            const ro = isCalendarReadonly(seg.ev.calendarId);
+            bar.draggable = !ro;
+            bar.addEventListener('dragstart', e => { bar.classList.add('ev-span--dragging'); e.dataTransfer.setData('text/plain', seg.ev.id); });
+            bar.addEventListener('dragend', () => bar.classList.remove('ev-span--dragging'));
+            bar.addEventListener('click', e => { e.stopPropagation(); openEventModal(seg.ev); });
+          }
+          layer.appendChild(bar);
+        });
+        body.appendChild(layer);
+      }
+
+      col.appendChild(body);
+      return col;
+    }
+
+    function clearPeekColumns() {
+      yearGridEl.querySelectorAll('.month-col--peek').forEach(el => el.remove());
+      yearGridEl.style.gridAutoFlow = '';
+      if (renderMetricsCache) {
+        yearGridEl.style.gridTemplateColumns = '';
+      }
+    }
+
+    function syncPeekColumns(side, count) {
+      if (!renderMetricsCache || !monthPanDrag) return;
+      clearPeekColumns();
+
+      const { slots, maxRows, rowH, spanPadY, isYearFit, filteredEvents, calMap, getHolidays, todayStr } = renderMetricsCache;
+      const colWidthPx = monthPanDrag.colWidth;
+      const stepPx = monthPanDrag.stepPx;
+      const baseCount = slots.length;
+      const colW = `${colWidthPx}px`;
+
+      yearGridEl.style.gridAutoFlow = 'column';
+
+      if (side === 'prev') {
+        const ref = slots[0];
+        yearGridEl.style.gridTemplateColumns = `repeat(${count}, ${colW}) repeat(${baseCount}, ${colW})`;
+        for (let i = 1; i <= count; i++) {
+          const total = ref.year * 12 + ref.month - i;
+          const peekYear = Math.floor(total / 12);
+          const peekMonth = ((total % 12) + 12) % 12;
+          const daysInMonth = new Date(peekYear, peekMonth + 1, 0).getDate();
+          const offset = state.layout === 'align' ? (new Date(peekYear, peekMonth, 1).getDay() + 6) % 7 : 0;
+
+          const peekCol = buildMonthColumn(
+            { year: peekYear, month: peekMonth, daysInMonth, offset },
+            maxRows, rowH, spanPadY, isYearFit, filteredEvents, calMap, getHolidays(peekYear), todayStr,
+            true, side
+          );
+          peekCol.style.width = colW;
+          peekCol.style.flexShrink = '0';
+          yearGridEl.prepend(peekCol);
+        }
+        yearGridEl.style.marginLeft = `-${count * stepPx}px`;
+      } else {
+        const ref = slots[slots.length - 1];
+        yearGridEl.style.gridTemplateColumns = `repeat(${baseCount}, ${colW}) repeat(${count}, ${colW})`;
+        for (let i = 1; i <= count; i++) {
+          const total = ref.year * 12 + ref.month + i;
+          const peekYear = Math.floor(total / 12);
+          const peekMonth = ((total % 12) + 12) % 12;
+          const daysInMonth = new Date(peekYear, peekMonth + 1, 0).getDate();
+          const offset = state.layout === 'align' ? (new Date(peekYear, peekMonth, 1).getDay() + 6) % 7 : 0;
+
+          const peekCol = buildMonthColumn(
+            { year: peekYear, month: peekMonth, daysInMonth, offset },
+            maxRows, rowH, spanPadY, isYearFit, filteredEvents, calMap, getHolidays(peekYear), todayStr,
+            true, side
+          );
+          peekCol.style.width = colW;
+          peekCol.style.flexShrink = '0';
+          yearGridEl.append(peekCol);
+        }
+        yearGridEl.style.marginLeft = '0px';
+      }
+
+      requestAnimationFrame(() => {
+        fitMonthHeaders(yearGridEl);
+        alignSpanLayers(yearGridEl);
+      });
+    }
+
+    function clearSelectionHighlight() {
+      document.querySelectorAll('.day-row--selecting').forEach(el => el.classList.remove('day-row--selecting'));
+    }
+
+    function cancelSelectionDrag() {
+      if (!selectDrag) return false;
+      selectDrag = null;
+      clearSelectionHighlight();
+      setBanner('Anulowano zaznaczanie zakresu.');
+      return true;
+    }
+
+    function updateSelectionHighlight() {
+      clearSelectionHighlight();
+      if (!selectDrag) return;
+      const minD = selectDrag.startDate <= selectDrag.endDate ? selectDrag.startDate : selectDrag.endDate;
+      const maxD = selectDrag.startDate <= selectDrag.endDate ? selectDrag.endDate : selectDrag.startDate;
+      selectDrag.bodyEl.querySelectorAll('.day-row[data-date]').forEach(row => {
+        const d = row.dataset.date;
+        if (d >= minD && d <= maxD) row.classList.add('day-row--selecting');
+      });
+    }
+
+    gridViewportEl.addEventListener('touchstart', e => {
+      if (window.innerWidth > 760 || isMobileFullYearMode()) return;
+      if (e.touches.length !== 1) return;
+      if (document.querySelector('.modal-backdrop--open') || document.querySelector('details.dropdown[open]')) return;
+      const t = e.touches[0];
+      touchCandidate = { startX: t.clientX, startY: t.clientY, active: false };
+    }, { passive: true });
+
+    gridViewportEl.addEventListener('touchmove', e => {
+      if (!touchCandidate || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - touchCandidate.startX;
+      const dy = t.clientY - touchCandidate.startY;
+
+      if (!touchCandidate.active) {
+        if (Math.abs(dy) > 20 && Math.abs(dy) > Math.abs(dx)) {
+          touchCandidate = null;
+          return;
+        }
+        if (Math.abs(dx) >= TOUCH_PAN_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.35) {
+          touchCandidate.active = true;
+          beginMonthPan(touchCandidate.startX, true);
+        }
+      }
+
+      if (touchCandidate && touchCandidate.active) {
+        updateMonthPan(t.clientX);
+      }
+    }, { passive: true });
+
+    function finishTouchMonthPan(e) {
+      if (!touchCandidate) return;
+      const wasActive = touchCandidate.active;
+      const lastX = e.changedTouches?.[0]?.clientX ?? touchCandidate.startX;
+      touchCandidate = null;
+      if (wasActive) {
+        finishMonthPan(lastX);
+      }
+    }
+
+    gridViewportEl.addEventListener('touchend', finishTouchMonthPan, { passive: true });
+    gridViewportEl.addEventListener('touchcancel', finishTouchMonthPan, { passive: true });
+
+    window.addEventListener('mousemove', e => {
+      if (monthPanDrag) {
+        updateMonthPan(e.clientX);
+      }
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (monthPanDrag) {
+        finishMonthPan(e.clientX);
+        return;
+      }
+
+      if (!selectDrag) return;
+      const s = selectDrag.startDate <= selectDrag.endDate ? selectDrag.startDate : selectDrag.endDate;
+      const eDate = selectDrag.startDate <= selectDrag.endDate ? selectDrag.endDate : selectDrag.startDate;
+      selectDrag = null;
+      clearSelectionHighlight();
+      openEventModal(null, s, eDate);
+    });
+
+    function renderGrid() {
+      const slots = getVisibleMonthSlots();
+      const isYearFit = getEffectiveMonthCount() === 12;
+      touchCandidate = null;
+      gridViewportEl.classList.toggle('grid-viewport--year-scroll', isMobileFullYearMode());
+      yearGridEl.classList.toggle('year-grid--fit', isYearFit);
+      yearGridEl.style.setProperty('--cols', String(slots.length));
+      yearGridEl.style.gridTemplateColumns = '';
+      yearGridEl.style.gridAutoFlow = '';
+      yearGridEl.style.marginLeft = '0px';
+      yearGridEl.style.transform = 'translate3d(0, 0, 0)';
+      yearGridEl.innerHTML = '';
+
+      if (state.monthsCount === 'year' && state.yearWindowStartMonth === 0) {
+        rangeLabelTextEl.textContent = `${state.year}`;
+      } else {
+        const first = slots[0];
+        const last = slots[slots.length - 1];
+        rangeLabelTextEl.textContent = slots.length === 1
+          ? `${MONTH_NAMES[first.month]} ${first.year}`
+          : `${MONTH_NAMES[first.month].slice(0, 3)} ${first.year} – ${MONTH_NAMES[last.month].slice(0, 3)} ${last.year}`;
+      }
+
+      const todayStr = formatDateInput(new Date());
+      const filteredEvents = getFilteredEvents();
+      const calMap = new Map(state.calendars.map(c => [c.id, c]));
+      const holidaysCache = new Map();
+      const getHolidays = y => {
+        if (!holidaysCache.has(y)) holidaysCache.set(y, getPolishHolidays(y));
+        return holidaysCache.get(y);
+      };
+
+      const monthMetrics = slots.map(({ year, month }) => {
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        let offset = 0;
+        if (state.layout === 'align') {
+          const dow = new Date(year, month, 1).getDay();
+          offset = (dow + 6) % 7;
+        }
+        return { year, month, daysInMonth, offset, rows: daysInMonth + offset };
+      });
+      const maxRows = Math.max(...monthMetrics.map(m => m.rows));
+      yearGridEl.classList.toggle('year-grid--compact', state.layout === 'align' && maxRows > 31);
+
+      const rowH = computeDynamicRowHeight(maxRows);
+      const spanPadY = getSpanPadY();
+      state.rowHeight = rowH;
+      document.body.style.setProperty('--row-h', `${rowH.toFixed(2)}px`);
+
+      renderMetricsCache = { slots, maxRows, rowH, spanPadY, isYearFit, filteredEvents, calMap, getHolidays, todayStr };
+
+      monthMetrics.forEach(metric => {
+        const col = buildMonthColumn(
+          metric, maxRows, rowH, spanPadY, isYearFit, filteredEvents, calMap, getHolidays(metric.year), todayStr, false
+        );
+        yearGridEl.appendChild(col);
+      });
+
+      requestAnimationFrame(() => {
+        fitMonthHeaders(yearGridEl);
+        alignSpanLayers(yearGridEl);
+      });
+    }
+
+    function stepMonths(deltaMonths) {
+      if (!deltaMonths) return;
+      if (state.monthsCount === 'year') {
+        const total = state.year * 12 + state.yearWindowStartMonth + deltaMonths;
+        state.year = Math.floor(total / 12);
+        state.yearWindowStartMonth = ((total % 12) + 12) % 12;
+      } else {
+        const total = state.year * 12 + state.startMonth + deltaMonths;
+        state.year = Math.floor(total / 12);
+        state.startMonth = ((total % 12) + 12) % 12;
+      }
+      renderGrid();
+      gridViewportEl.scrollLeft = 0;
+      if (state.accessToken) syncGoogleCalendars();
+    }
+
+    function stepRange(dir) {
+      const count = getEffectiveMonthCount();
+      if (state.monthsCount === 'year') {
+        state.year += dir;
+        state.yearWindowStartMonth = 0;
+      } else {
+        const total = state.year * 12 + state.startMonth + dir * count;
+        state.year = Math.floor(total / 12);
+        state.startMonth = ((total % 12) + 12) % 12;
+      }
+      renderGrid();
+      gridViewportEl.scrollLeft = 0;
+      if (state.accessToken) syncGoogleCalendars();
+    }
+
+    async function moveEventToDate(evId, newDateStr) {
+      const ev = state.events.find(e => e.id === evId);
+      if (!ev || isCalendarReadonly(ev.calendarId)) return;
+      const span = getSpanDays(ev);
+      const startObj = parseLocalDate(newDateStr);
+      if (ev.isAllDay) {
+        ev.start = newDateStr;
+        ev.end = formatDateInput(new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate() + span));
+      } else {
+        const oldStart = new Date(ev.start);
+        const oldEnd = ev.end ? new Date(ev.end) : new Date(oldStart.getTime() + 3600000);
+        const durationMs = oldEnd > oldStart ? oldEnd - oldStart : 3600000;
+        const newStart = new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate(), oldStart.getHours(), oldStart.getMinutes());
+        ev.start = newStart.toISOString();
+        ev.end = new Date(newStart.getTime() + durationMs).toISOString();
+      }
+      saveLocalState();
+      renderGrid();
+      if (!ev.isLocal && state.accessToken) await pushEventToGoogle(ev, 'PATCH');
+    }
+
+    function openEventModal(ev = null, presetStart = null, presetEnd = null) {
+      state.editingEventId = ev ? ev.id : null;
+      const modal = document.getElementById('eventModal');
+      const titleEl = document.getElementById('evTitle');
+      const calEl = document.getElementById('evCalendar');
+      const startEl = document.getElementById('evStart');
+      const endEl = document.getElementById('evEnd');
+      const allDayEl = document.getElementById('evAllDay');
+      const delBtn = document.getElementById('deleteEventBtn');
+      const saveBtn = document.getElementById('saveEventBtn');
+      const roNote = document.getElementById('evReadonlyNote');
+
+      const startTimeEl = document.getElementById('evStartTime');
+      const endTimeEl = document.getElementById('evEndTime');
+      startTimeEl.value = '09:00';
+      endTimeEl.value = '10:00';
+
+      if (ev) {
+        document.getElementById('eventModalTitle').textContent = 'Edytuj wydarzenie';
+        titleEl.value = ev.title || '';
+        calEl.value = ev.calendarId;
+        const { startDay, spanDays } = getEventDayRange(ev);
+        startEl.value = formatDateInput(startDay);
+        endEl.value = formatDateInput(new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + spanDays - 1));
+        allDayEl.checked = Boolean(ev.isAllDay);
+        if (!ev.isAllDay) {
+          const from = new Date(ev.start);
+          const to = ev.end ? new Date(ev.end) : new Date(from.getTime() + 3600000);
+          startEl.value = formatDateInput(from);
+          endEl.value = formatDateInput(to);
+          startTimeEl.value = formatTimeLabel(ev);
+          endTimeEl.value = formatTimeLabel({ start: to });
+        }
+        delBtn.style.display = 'inline-block';
+      } else {
+        document.getElementById('eventModalTitle').textContent =
+          presetStart && presetEnd && presetStart !== presetEnd ? 'Nowe wydarzenie wielodniowe' : 'Nowe wydarzenie';
+        titleEl.value = '';
+        calEl.value = state.calendars[0]?.id || 'local-main';
+        const today = formatDateInput(new Date());
+        startEl.value = presetStart || today;
+        endEl.value = presetEnd || presetStart || today;
+        allDayEl.checked = true;
+        delBtn.style.display = 'none';
+      }
+      const ro = isCalendarReadonly(calEl.value);
+      roNote.classList.toggle('modal__note--visible', ro);
+      saveBtn.disabled = ro;
+      delBtn.disabled = ro;
+      syncTimeFields();
+      modal.classList.add('modal-backdrop--open');
+      if (!ev) setTimeout(() => titleEl.focus(), 60);
+    }
+
+    function openConfirmDeleteModal(ev) {
+      state.pendingDeleteEvent = ev;
+      const cal = state.calendars.find(c => c.id === ev.calendarId);
+      const sourceLabel = ev.isLocal ? `kalendarza lokalnego (${cal?.summary || ev.calendarId})` : `Google Calendar (${cal?.summary || ev.calendarId})`;
+      document.getElementById('confirmDeleteText').textContent =
+        `Czy na pewno chcesz usunąć „${ev.title}” (${ev.start}${ev.end ? ' → ' + ev.end : ''}) z ${sourceLabel}?`;
+      document.getElementById('confirmDeleteModal').classList.add('modal-backdrop--open');
+    }
+
+    async function executeDelete(ev) {
+      if (!ev || isCalendarReadonly(ev.calendarId)) return;
+      if (!ev.isLocal && state.accessToken) {
+        const res = await fetch(
+          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(ev.calendarId)}/events/${encodeURIComponent(ev.id)}`,
+          { method: 'DELETE', headers: { Authorization: `Bearer ${state.accessToken}` } }
+        );
+        if (!res.ok && res.status !== 404) {
+          setBanner(`Błąd usuwania w Google Calendar (HTTP ${res.status}).`, true);
+          return;
+        }
+      }
+      state.events = state.events.filter(e => e.id !== ev.id);
+      saveLocalState();
+      renderGrid();
+      setBanner(`Usunięto: ${ev.title}`);
+    }
+
+    function syncTimeFields() {
+      const allDay = document.getElementById('evAllDay').checked;
+      document.querySelectorAll('.evTimeField').forEach(el => { el.style.display = allDay ? 'none' : ''; });
+    }
+
+    async function saveEventFromModal() {
+      const value = id => document.getElementById(id).value;
+      const calId = value('evCalendar');
+      const cal = state.calendars.find(c => c.id === calId);
+      if (!cal || isCalendarReadonly(calId)) return;
+      const title = value('evTitle').trim();
+      const startDate = value('evStart');
+      const endDate = value('evEnd') || startDate;
+      if (!title || !startDate) return setBanner('Podaj tytuł i datę rozpoczęcia.', true);
+      const isAllDay = document.getElementById('evAllDay').checked;
+      let start = startDate;
+      let end = endDate;
+      if (!isAllDay) {
+        start = `${startDate}T${value('evStartTime') || '09:00'}:00`;
+        end = `${endDate}T${value('evEndTime') || '10:00'}:00`;
+      }
+      if (isAllDay ? end < start : end <= start) return setBanner('Koniec musi być po początku.', true);
+      if (isAllDay) {
+        const d = parseLocalDate(endDate);
+        end = formatDateInput(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
+      }
+
+      const existing = state.editingEventId ? state.events.find(e => e.id === state.editingEventId) : null;
+      if (existing && isCalendarReadonly(existing.calendarId)) return;
+      const source = existing ? { ...existing } : null;
+      const isLocal = Boolean(cal.isLocal);
+      if ((!isLocal || (source && !source.isLocal)) && !state.accessToken) {
+        return setBanner('Połącz Google, aby zapisać to wydarzenie.', true);
+      }
+      const ev = { ...(source || { id: 'local-' + Date.now() }), calendarId: calId, isLocal, title, isAllDay, start, end };
+      document.getElementById('eventModal').classList.remove('modal-backdrop--open');
+
+      const changed = source && source.calendarId !== calId;
+      if (!isLocal) {
+        if (changed && !source.isLocal) {
+          const res = await fetch(`${eventsUrl(source.calendarId)}/${encodeURIComponent(source.id)}/move?destination=${encodeURIComponent(calId)}`,
+            { method: 'POST', headers: { Authorization: `Bearer ${state.accessToken}` } });
+          if (!res.ok) return setBanner(`Nie udało się przenieść wydarzenia (HTTP ${res.status}).`, true);
+          existing.calendarId = calId;
+        }
+        const method = source && !source.isLocal ? 'PATCH' : 'POST';
+        if (!await pushEventToGoogle(ev, method)) return;
+      } else if (source && !source.isLocal) {
+        // Google -> lokalny: najpierw kopia, potem usunięcie z Google
+        ev.id = 'local-' + Date.now();
+        const res = await fetch(`${eventsUrl(source.calendarId)}/${encodeURIComponent(source.id)}`,
+          { method: 'DELETE', headers: { Authorization: `Bearer ${state.accessToken}` } });
+        if (!res.ok && res.status !== 404) return setBanner(`Nie udało się przenieść wydarzenia (HTTP ${res.status}).`, true);
+      }
+
+      const index = state.events.indexOf(existing);
+      if (index >= 0) state.events[index] = ev;
+      else state.events.push(ev);
+      saveLocalState();
+      renderGrid();
+      setBanner(`Zapisano: ${title}`);
+    }
+
+    function eventsUrl(calId) {
+      return `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events`;
+    }
+
+    async function pushEventToGoogle(ev, method) {
+      // null czyści drugie pole przy zmianie całodniowe <-> z godziną
+      const point = v => ev.isAllDay
+        ? { date: v.slice(0, 10), dateTime: null }
+        : { dateTime: new Date(v).toISOString(), date: null };
+      const base = eventsUrl(ev.calendarId);
+      const url = method === 'POST' ? base : `${base}/${encodeURIComponent(ev.id)}`;
+      const res = await fetch(url, {
+        method,
+        headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ summary: ev.title, start: point(ev.start), end: point(ev.end) })
+      });
+      if (!res.ok) { setBanner(`Błąd zapisu do Google Calendar (HTTP ${res.status}).`, true); return false; }
+      const data = await res.json();
+      ev.id = data.id || ev.id;
+      return true;
+    }
+
+    function connectGoogle() {
+      if (!state.clientId) {
+        openSettingsModal();
+        setBanner('Wpisz OAuth Client ID w Konfiguracji Google, aby połączyć Google.', true);
+        return;
+      }
+      if (!window.google?.accounts?.oauth2) {
+        setBanner('Skrypt Google jeszcze się ładuje — odczekaj chwilę i spróbuj ponownie.', true);
+        return;
+      }
+      const scope = state.readonlyScope ? 'https://www.googleapis.com/auth/calendar.readonly' : 'https://www.googleapis.com/auth/calendar';
+      const tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: state.clientId,
+        scope,
+        callback: async resp => {
+          if (resp.error) { setBanner(`Błąd logowania Google: ${resp.error}`, true); return; }
+          state.accessToken = resp.access_token;
+          saveTokenCache(resp.access_token, resp.expires_in);
+          setGoogleSyncingState(false);
+          setBanner('Połączono z Google Calendar. Pobieram kalendarze...');
+          await syncGoogleCalendars();
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: state.accessToken ? '' : 'consent' });
+    }
+
+    async function handleGoogleButtonClick() {
+      if (state.isSyncing) return;
+      if (state.accessToken) {
+        await syncGoogleCalendars();
+      } else {
+        connectGoogle();
+      }
+    }
+
+    async function syncGoogleCalendars() {
+      if (!state.accessToken) return connectGoogle();
+      if (state.isSyncing) { state.syncPending = true; return; }
+      setGoogleSyncingState(true);
+      try {
+        const res = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+          headers: { Authorization: `Bearer ${state.accessToken}` }
+        });
+        if (res.status === 401) {
+          localStorage.removeItem(TOKEN_KEY);
+          state.accessToken = null;
+          setBanner('Sesja Google wygasła — kliknij „Połącz Google”, aby odświeżyć token.', true);
+          return;
+        }
+        if (!res.ok) throw new Error(`calendarList HTTP ${res.status}`);
+        const listData = await res.json();
+        const remoteCals = (listData.items || []).map(c => ({
+          id: c.id, summary: c.summary, backgroundColor: c.backgroundColor || '#52525b', accessRole: c.accessRole, isLocal: false
+        }));
+        state.calendars = [...state.calendars.filter(c => c.isLocal), ...remoteCals];
+
+        const slots = getVisibleMonthSlots();
+        const { timeMin, timeMax } = getSyncWindow(slots);
+        const fetchedEvents = [];
+        const failedCals = new Set();
+
+        for (const cal of remoteCals) {
+          let pageToken = '';
+          do {
+            const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`);
+            url.searchParams.set('singleEvents', 'true');
+            url.searchParams.set('timeMin', timeMin);
+            url.searchParams.set('timeMax', timeMax);
+            url.searchParams.set('maxResults', '2500');
+            if (pageToken) url.searchParams.set('pageToken', pageToken);
+            const evRes = await fetch(url.toString(), { headers: { Authorization: `Bearer ${state.accessToken}` } });
+            if (!evRes.ok) { failedCals.add(cal.id); break; }
+            const evData = await evRes.json();
+            for (const item of evData.items || []) {
+              if (item.status === 'cancelled') continue;
+              fetchedEvents.push({
+                id: item.id, calendarId: cal.id, title: item.summary || '(Bez tytułu)',
+                start: item.start?.date || item.start?.dateTime, end: item.end?.date || item.end?.dateTime,
+                isAllDay: Boolean(item.start?.date), isLocal: false
+              });
+            }
+            pageToken = evData.nextPageToken || '';
+          } while (pageToken);
+        }
+
+        const remoteEvents = [
+          ...fetchedEvents.filter(e => !failedCals.has(e.calendarId)),
+          ...state.events.filter(e => !e.isLocal && failedCals.has(e.calendarId))
+        ];
+        state.events = [...state.events.filter(e => e.isLocal), ...remoteEvents];
+        renderFilters();
+        renderGrid();
+        setBanner(`Zsynchronizowano ${remoteCals.length} kalendarzy Google (${remoteEvents.length} wydarzeń)${failedCals.size ? `, błędy: ${failedCals.size}` : ''}.`, failedCals.size > 0);
+      } catch (err) {
+        setBanner(`Błąd synchronizacji: ${err.message}`, true);
+      } finally {
+        setGoogleSyncingState(false);
+        if (state.syncPending) {
+          state.syncPending = false;
+          if (state.accessToken) syncGoogleCalendars();
+        }
+      }
+    }
+
+    function openSettingsModal() {
+      document.getElementById('clientIdInput').value = state.clientId;
+      document.getElementById('readonlyScopeCheckbox').checked = state.readonlyScope;
+      disconnectGoogleBtnEl.disabled = state.isSyncing || !state.accessToken;
+      document.getElementById('settingsModal').classList.add('modal-backdrop--open');
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        if (cancelSelectionDrag()) {
+          e.preventDefault();
+          return;
+        }
+        const confirmModal = document.getElementById('confirmDeleteModal');
+        if (confirmModal.classList.contains('modal-backdrop--open')) {
+          state.pendingDeleteEvent = null;
+          confirmModal.classList.remove('modal-backdrop--open');
+          e.preventDefault();
+          return;
+        }
+        const openModal = document.querySelector('.modal-backdrop--open');
+        if (openModal) {
+          openModal.classList.remove('modal-backdrop--open');
+          e.preventDefault();
+          return;
+        }
+      }
+      if (document.querySelector('.modal-backdrop--open')) return;
+      const active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); stepRange(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); stepRange(1); }
+    });
+
+    document.getElementById('prevRangeBtn').addEventListener('click', () => stepRange(-1));
+    document.getElementById('nextRangeBtn').addEventListener('click', () => stepRange(1));
+    document.getElementById('todayBtn').addEventListener('click', () => {
+      const d = new Date();
+      state.year = d.getFullYear();
+      state.startMonth = d.getMonth();
+      state.yearWindowStartMonth = 0;
+      renderGrid();
+      if (state.accessToken) syncGoogleCalendars();
+    });
+
+    monthsCountSelectEl.addEventListener('change', e => {
+      state.monthsCount = e.target.value;
+      localStorage.setItem(MONTHS_KEY, state.monthsCount);
+      if (state.monthsCount === 'year') state.yearWindowStartMonth = 0;
+      syncSegmentedUI();
+      renderGrid();
+      if (state.accessToken) syncGoogleCalendars();
+    });
+    monthsCountSelectEl.addEventListener('wheel', e => {
+      e.preventDefault();
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const nextIdx = Math.max(0, Math.min(monthsCountSelectEl.options.length - 1, monthsCountSelectEl.selectedIndex + dir));
+      if (nextIdx !== monthsCountSelectEl.selectedIndex) {
+        monthsCountSelectEl.selectedIndex = nextIdx;
+        monthsCountSelectEl.dispatchEvent(new Event('change'));
+      }
+    }, { passive: false });
+
+    document.getElementById('selectAllCalsBtn').addEventListener('click', () => {
+      state.hiddenCalendars.clear();
+      saveLocalState(); renderFilters(); renderGrid();
+    });
+    document.getElementById('clearAllCalsBtn').addEventListener('click', () => {
+      state.calendars.forEach(c => state.hiddenCalendars.add(c.id));
+      saveLocalState(); renderFilters(); renderGrid();
+    });
+    document.addEventListener('click', e => {
+      document.querySelectorAll('details.dropdown[open]').forEach(dd => {
+        if (!dd.contains(e.target)) dd.open = false;
+      });
+    });
+
+    document.querySelectorAll('[data-layout]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.layout = btn.dataset.layout;
+        localStorage.setItem(LAYOUT_KEY, state.layout);
+        syncSegmentedUI();
+        renderGrid();
+      });
+    });
+    document.querySelectorAll('[data-duration]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.durationFilter = btn.dataset.duration;
+        localStorage.setItem(DURATION_KEY, state.durationFilter);
+        syncSegmentedUI();
+        renderGrid();
+      });
+    });
+
+    searchInputEl.addEventListener('input', e => {
+      state.search = e.target.value;
+      syncSearchClearButton();
+      renderGrid();
+    });
+    searchClearBtnEl.addEventListener('click', () => {
+      searchInputEl.value = '';
+      state.search = '';
+      syncSearchClearButton();
+      renderGrid();
+      searchInputEl.focus();
+    });
+
+    document.getElementById('cancelEventBtn').addEventListener('click', () => document.getElementById('eventModal').classList.remove('modal-backdrop--open'));
+    document.getElementById('saveEventBtn').addEventListener('click', saveEventFromModal);
+    document.getElementById('evAllDay').addEventListener('change', syncTimeFields);
+
+    document.getElementById('deleteEventBtn').addEventListener('click', () => {
+      const ev = state.events.find(e => e.id === state.editingEventId);
+      if (ev) openConfirmDeleteModal(ev);
+    });
+    document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
+      state.pendingDeleteEvent = null;
+      document.getElementById('confirmDeleteModal').classList.remove('modal-backdrop--open');
+    });
+    document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+      const ev = state.pendingDeleteEvent;
+      state.pendingDeleteEvent = null;
+      document.getElementById('confirmDeleteModal').classList.remove('modal-backdrop--open');
+      document.getElementById('eventModal').classList.remove('modal-backdrop--open');
+      await executeDelete(ev);
+    });
+
+    authButtons.forEach(btn => btn.addEventListener('click', handleGoogleButtonClick));
+    disconnectGoogleBtnEl.addEventListener('click', () => {
+      disconnectGoogle();
+      document.getElementById('settingsModal').classList.remove('modal-backdrop--open');
+    });
+    document.getElementById('settingsBtn').addEventListener('click', openSettingsModal);
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => document.getElementById('settingsModal').classList.remove('modal-backdrop--open'));
+    document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+      state.clientId = document.getElementById('clientIdInput').value.trim();
+      state.readonlyScope = document.getElementById('readonlyScopeCheckbox').checked;
+      localStorage.setItem('gcal_client_id', state.clientId);
+      localStorage.setItem('gcal_readonly', state.readonlyScope ? '1' : '0');
+      document.getElementById('settingsModal').classList.remove('modal-backdrop--open');
+      renderFilters();
+      renderGrid();
+      setBanner('Zapisano konfigurację Google.');
+      if (state.clientId && !state.accessToken) connectGoogle();
+    });
+
+    const gridResizeObserver = new ResizeObserver(() => renderGrid());
+    gridResizeObserver.observe(gridViewportEl);
+
+    monthsCountSelectEl.value = state.monthsCount;
+    syncSearchClearButton();
+    syncSegmentedUI();
+    loadLocalState();
+    renderFilters();
+    renderGrid();
+
+    const cachedToken = loadTokenCache();
+    if (cachedToken) {
+      state.accessToken = cachedToken;
+      setGoogleSyncingState(false);
+      syncGoogleCalendars();
+    } else {
+      setGoogleSyncingState(false);
+      if (state.clientId) {
+        setBanner('Wykryto zapisany Client ID — kliknij „Połącz Google”, aby odświeżyć token.');
+      }
+    }
+  </script>
+</body>
+</html>

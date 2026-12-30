@@ -1,0 +1,60 @@
+# Kalendarz roczny
+Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and optional Google Calendar sync. It is a single HTML file written in vanilla JavaScript, with no bundlers or `node_modules`. The interface is in Polish.
+
+## 🔗 Key Features
+
+* **Flexible range**: automatic, 1, 2, 3, 4, 6 or 12 months, or a year view.
+* **Two layouts**: by day of month (1–31) or aligned by weekday (Mon–Sun).
+* **Events**: click a day or drag across days to add one, drag an event to move it.
+* **Multi-day events** shown as vertical bars.
+* **Polish public holidays**, weekends, today and the current month highlighted.
+* **Search and filters** by title, calendar and all-day or multi-day events.
+* **Google Calendar sync**, with an optional read-only mode.
+* **Local calendar** stored in the browser, no account needed.
+* **Responsive** dark interface with swipe navigation on mobile.
+
+## 🏛️ Project Structure
+
+- `index.html` - markup, styles and application logic
+- `README.md` - documentation
+
+## 📄 Usage Instructions
+
+* **Open `index.html`** in your browser. The local calendar works right away.
+* **Drag a month header** (or swipe on mobile) to move through months.
+* **Keyboard**: `←` / `→` change the period, `Esc` closes dialogs or cancels a selection.
+
+
+## 📅 Google Calendar Setup
+
+> Google sign-in does not work from a `file://` address. Serve the file over **HTTPS** (e.g. GitHub Pages) or from **`http://localhost`**.
+
+1. Create a project in Google Cloud Console and enable the **Google Calendar API**.
+2. Configure the OAuth consent screen. While the app is in testing, add your account as a test user.
+3. Create an **OAuth Client ID** of type *Web application*.
+4. Add your page's address to **Authorized JavaScript origins**.
+5. In the app, open **Więcej opcji → Konfiguracja Google**, paste the Client ID and save.
+
+
+## 🔒 Data and Privacy
+
+* Local events, settings and the temporary Google access token are kept in `localStorage`.
+* Moving an event from Google to the local calendar deletes it from Google. Only the title and dates are kept.
+
+## ⚙️ Technologies
+
+* **HTML5**
+* **CSS3**
+* **JavaScript (ES2020+)**
+* **Google Identity Services** and **Google Calendar API**
+* **Google Fonts** (Play)
+
+## ⏱️ Version History
+
+* **`v1.0.0`**
+  * Initial release: year calendar with a local calendar and Google Calendar sync.
+
+## ✉️ Contact
+If you have any questions, suggestions or would like to contribute feel free to contact me: [fikasp@gmail.com](mailto:fikasp@gmail.com).
+
+Thank you for using the application!
