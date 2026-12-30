@@ -75,10 +75,7 @@ function setGoogleSyncingState(isSyncing) {
     if (isSyncing) {
       btn.textContent = 'Synchronizuję...';
     } else if (connected) {
-      const dot = document.createElement('span');
-      dot.className = 'btn__dot';
-      dot.setAttribute('aria-hidden', 'true');
-      btn.append(dot, document.createTextNode('Google OK'));
+      btn.textContent = 'Synchronizuj';
     } else {
       btn.textContent = 'Połącz Google';
     }

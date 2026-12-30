@@ -980,3 +980,13 @@ body {
     max-height: calc(var(--row-h) - 4px);
   }
 }
+
+/* Kwadratowe przyciski ze strzałkami */
+.btn--icon {
+  width: 30px;
+  padding: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
