@@ -11,6 +11,7 @@ const TOKEN_KEY = 'gcal_token_cache_v1';
 const MONTHS_KEY = 'vertical_cal_months_v1';
 const LAYOUT_KEY = 'vertical_cal_layout_v1';
 const DURATION_KEY = 'vertical_cal_duration_v1';
+const SYNC_CACHE_TTL_MS = 5 * 60 * 1000;
 const HEADER_H = 30;
 const LANE_W = 22;
 const AXIS_W = 52;
@@ -42,7 +43,12 @@ const state = {
   events: [],
   editingEventId: null,
   pendingDeleteEvent: null,
-  isSyncing: false
+  isSyncing: false,
+  syncPending: false,
+  syncPendingForce: false,
+  syncFailed: false,
+  syncRunId: 0,
+  syncedMonthRanges: new Map()
 };
 
 const monthsCountSelectEl = document.getElementById('monthsCountSelect');
@@ -57,6 +63,45 @@ const authButtons = [document.getElementById('authBtn')];
 
 let renderMetricsCache = null;
 let touchCandidate = null;
+
+function formatMonthKey(year, month) {
+  return `${year}-${String(month + 1).padStart(2, '0')}`;
+}
+
+function getSlotMonthKeys(slots) {
+  return slots.map(({ year, month }) => formatMonthKey(year, month));
+}
+
+function invalidateSyncCache(calId = null) {
+  if (!calId) {
+    state.syncedMonthRanges.clear();
+    return;
+  }
+  const prefix = `${calId}::`;
+  for (const key of state.syncedMonthRanges.keys()) {
+    if (key.startsWith(prefix)) state.syncedMonthRanges.delete(key);
+  }
+}
+
+function parseEventMs(dateStr) {
+  if (!dateStr) return NaN;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(y, m - 1, d).getTime();
+  }
+  return Date.parse(dateStr);
+}
+
+// Usuwamy z pamięci tylko wydarzenia, których POCZĄTEK i KONIEC mieszczą się
+// ściśle wewnątrz zakresu, jaki faktycznie przyszedł z Google API.
+// Dzięki temu wydarzenia wielodniowe i graniczne nigdy nie znikają przy przewijaniu.
+function isStrictlyInsideWindow(ev, reqTimeMinMs, reqTimeMaxMs) {
+  const startMs = parseEventMs(ev.start);
+  if (Number.isNaN(startMs)) return false;
+  const endMs = ev.end ? parseEventMs(ev.end) : startMs;
+  const effectiveEndMs = Number.isNaN(endMs) ? startMs : endMs;
+  return startMs >= reqTimeMinMs && effectiveEndMs <= reqTimeMaxMs;
+}
 
 function syncSearchClearButton() {
   searchClearBtnEl.classList.toggle('search__clear--visible', searchInputEl.value.length > 0);
@@ -86,6 +131,11 @@ function setGoogleSyncingState(isSyncing) {
 function disconnectGoogle() {
   const tokenToRevoke = state.accessToken;
   state.accessToken = null;
+  state.syncFailed = false;
+  state.syncPending = false;
+  state.syncPendingForce = false;
+  state.syncRunId++;
+  invalidateSyncCache();
   localStorage.removeItem(TOKEN_KEY);
   if (tokenToRevoke && window.google?.accounts?.oauth2?.revoke) {
     try { google.accounts.oauth2.revoke(tokenToRevoke, () => {}); } catch {}
@@ -1058,6 +1108,7 @@ async function executeDelete(ev) {
       setBanner(`Błąd usuwania w Google Calendar (HTTP ${res.status}).`, true);
       return;
     }
+    invalidateSyncCache(ev.calendarId);
   }
   state.events = state.events.filter(e => e.id !== ev.id);
   saveLocalState();
@@ -1109,6 +1160,7 @@ async function saveEventFromModal() {
         { method: 'POST', headers: { Authorization: `Bearer ${state.accessToken}` } });
       if (!res.ok) return setBanner(`Nie udało się przenieść wydarzenia (HTTP ${res.status}).`, true);
       existing.calendarId = calId;
+      invalidateSyncCache(source.calendarId);
     }
     const method = source && !source.isLocal ? 'PATCH' : 'POST';
     if (!await pushEventToGoogle(ev, method)) return;
@@ -1118,6 +1170,7 @@ async function saveEventFromModal() {
     const res = await fetch(`${eventsUrl(source.calendarId)}/${encodeURIComponent(source.id)}`,
       { method: 'DELETE', headers: { Authorization: `Bearer ${state.accessToken}` } });
     if (!res.ok && res.status !== 404) return setBanner(`Nie udało się przenieść wydarzenia (HTTP ${res.status}).`, true);
+    invalidateSyncCache(source.calendarId);
   }
 
   const index = state.events.indexOf(existing);
@@ -1147,6 +1200,7 @@ async function pushEventToGoogle(ev, method) {
   if (!res.ok) { setBanner(`Błąd zapisu do Google Calendar (HTTP ${res.status}).`, true); return false; }
   const data = await res.json();
   ev.id = data.id || ev.id;
+  invalidateSyncCache(ev.calendarId);
   return true;
 }
 
@@ -1170,7 +1224,7 @@ function connectGoogle() {
       saveTokenCache(resp.access_token, resp.expires_in);
       setGoogleSyncingState(false);
       setBanner('Połączono z Google Calendar. Pobieram kalendarze...');
-      await syncGoogleCalendars();
+      await syncGoogleCalendars({ force: true });
     }
   });
   tokenClient.requestAccessToken({ prompt: state.accessToken ? '' : 'consent' });
@@ -1179,81 +1233,164 @@ function connectGoogle() {
 async function handleGoogleButtonClick() {
   if (state.isSyncing) return;
   if (state.accessToken) {
-    await syncGoogleCalendars();
+    await syncGoogleCalendars({ force: true });
   } else {
     connectGoogle();
   }
 }
 
-async function syncGoogleCalendars() {
+async function syncGoogleCalendars({ force = false } = {}) {
   if (!state.accessToken) return connectGoogle();
-  if (state.isSyncing) { state.syncPending = true; return; }
+
+  if (state.isSyncing) {
+    state.syncPending = true;
+    state.syncPendingForce = state.syncPendingForce || force;
+    return;
+  }
+
+  const runId = ++state.syncRunId;
+  // Zamrażamy okno w momencie startu zapytania
+  const reqSlots = getVisibleMonthSlots();
+  const reqMonthKeys = getSlotMonthKeys(reqSlots);
+  const { timeMin: reqTimeMin, timeMax: reqTimeMax } = getSyncWindow(reqSlots);
+  const reqTimeMinMs = Date.parse(reqTimeMin);
+  const reqTimeMaxMs = Date.parse(reqTimeMax);
+
   state.syncFailed = false;
   setGoogleSyncingState(true);
   setBanner('Synchronizacja...');
+
   try {
     const res = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
       headers: { Authorization: `Bearer ${state.accessToken}` }
     });
+
     if (res.status === 401) {
       localStorage.removeItem(TOKEN_KEY);
       state.accessToken = null;
+      invalidateSyncCache();
       setBanner('Sesja Google wygasła — kliknij „Połącz Google”, aby odświeżyć token.', true);
       return;
     }
     if (!res.ok) throw new Error(`calendarList HTTP ${res.status}`);
+
     const listData = await res.json();
     const remoteCals = (listData.items || []).map(c => ({
-      id: c.id, summary: c.summary, backgroundColor: c.backgroundColor || '#52525b', accessRole: c.accessRole, isLocal: false
+      id: c.id,
+      summary: c.summary,
+      backgroundColor: c.backgroundColor || '#52525b',
+      accessRole: c.accessRole,
+      isLocal: false
     }));
     state.calendars = [...state.calendars.filter(c => c.isLocal), ...remoteCals];
 
-    const slots = getVisibleMonthSlots();
-    const { timeMin, timeMax } = getSyncWindow(slots);
-    const fetchedEvents = [];
+    const nowMs = Date.now();
+    const fetchedByCal = new Map(); // calId -> Map(evId -> ev)
     const failedCals = new Set();
+    const syncedCals = new Set();
 
     for (const cal of remoteCals) {
+      const needsSync = force || reqMonthKeys.some(mk => {
+        const last = state.syncedMonthRanges.get(`${cal.id}::${mk}`);
+        return !last || (nowMs - last) > SYNC_CACHE_TTL_MS;
+      });
+      if (!needsSync) continue;
+
+      const calMap = new Map();
       let pageToken = '';
+      let calFailed = false;
+
       do {
         const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events`);
         url.searchParams.set('singleEvents', 'true');
-        url.searchParams.set('timeMin', timeMin);
-        url.searchParams.set('timeMax', timeMax);
+        url.searchParams.set('timeMin', reqTimeMin);
+        url.searchParams.set('timeMax', reqTimeMax);
         url.searchParams.set('maxResults', '2500');
         if (pageToken) url.searchParams.set('pageToken', pageToken);
-        const evRes = await fetch(url.toString(), { headers: { Authorization: `Bearer ${state.accessToken}` } });
-        if (!evRes.ok) { failedCals.add(cal.id); break; }
+
+        const evRes = await fetch(url.toString(), {
+          headers: { Authorization: `Bearer ${state.accessToken}` }
+        });
+        if (!evRes.ok) {
+          failedCals.add(cal.id);
+          calFailed = true;
+          break;
+        }
+
         const evData = await evRes.json();
         for (const item of evData.items || []) {
           if (item.status === 'cancelled') continue;
-          fetchedEvents.push({
-            id: item.id, calendarId: cal.id, title: item.summary || '(Bez tytułu)',
-            start: item.start?.date || item.start?.dateTime, end: item.end?.date || item.end?.dateTime,
-            isAllDay: Boolean(item.start?.date), isLocal: false
+          const start = item.start?.date || item.start?.dateTime;
+          if (!start) continue;
+          calMap.set(item.id, {
+            id: item.id,
+            calendarId: cal.id,
+            title: item.summary || '(Bez tytułu)',
+            start,
+            end: item.end?.date || item.end?.dateTime || start,
+            isAllDay: Boolean(item.start?.date),
+            isLocal: false
           });
         }
         pageToken = evData.nextPageToken || '';
       } while (pageToken);
+
+      if (!calFailed) {
+        syncedCals.add(cal.id);
+        fetchedByCal.set(cal.id, calMap);
+        for (const mk of reqMonthKeys) {
+          state.syncedMonthRanges.set(`${cal.id}::${mk}`, nowMs);
+        }
+      }
     }
 
-    const remoteEvents = [
-      ...fetchedEvents.filter(e => !failedCals.has(e.calendarId)),
-      ...state.events.filter(e => !e.isLocal && failedCals.has(e.calendarId))
-    ];
+    // Jeśli w międzyczasie uruchomiono nowszą synchronizację, nie nadpisujemy stanu
+    if (runId !== state.syncRunId) return;
+
+    const mergedRemote = new Map();
+
+    // 1. Zachowaj istniejące wydarzenia zdalne
+    for (const ev of state.events) {
+      if (ev.isLocal) continue;
+      const key = `${ev.calendarId}::${ev.id}`;
+
+      if (syncedCals.has(ev.calendarId)) {
+        const freshCalMap = fetchedByCal.get(ev.calendarId);
+        // Jeśli wydarzenie nadal jest w odpowiedzi Google — nadpiszemy je w kroku 2.
+        // Jeśli go nie ma, usuwamy TYLKO gdy w całości leżało wewnątrz pobranego okna.
+        if (!freshCalMap.has(ev.id) && isStrictlyInsideWindow(ev, reqTimeMinMs, reqTimeMaxMs)) {
+          continue; // rzeczywiście usunięte lub przeniesione w Google
+        }
+      }
+      mergedRemote.set(key, ev);
+    }
+
+    // 2. Dodaj / zaktualizuj wszystko, co przyszło z Google w tym przebiegu
+    for (const [calId, calMap] of fetchedByCal.entries()) {
+      for (const [evId, ev] of calMap.entries()) {
+        mergedRemote.set(`${calId}::${evId}`, ev);
+      }
+    }
+
+    const remoteEvents = [...mergedRemote.values()];
     state.events = [...state.events.filter(e => e.isLocal), ...remoteEvents];
     state.syncFailed = failedCals.size > 0;
     renderFilters();
     renderGrid();
-    setBanner(`Zsynchronizowano ${remoteCals.length} kalendarzy Google (${remoteEvents.length} wydarzeń)${failedCals.size ? `, błędy: ${failedCals.size}` : ''}.`, failedCals.size > 0);
+    setBanner(
+      `Zsynchronizowano ${remoteCals.length} kalendarzy Google (${remoteEvents.length} wydarzeń w pamięci${failedCals.size ? `, błędy: ${failedCals.size}` : ''}).`,
+      failedCals.size > 0
+    );
   } catch (err) {
     state.syncFailed = true;
     setBanner(`Błąd synchronizacji: ${err.message}`, true);
   } finally {
     setGoogleSyncingState(false);
     if (state.syncPending) {
+      const nextForce = state.syncPendingForce;
       state.syncPending = false;
-      if (state.accessToken) syncGoogleCalendars();
+      state.syncPendingForce = false;
+      if (state.accessToken) syncGoogleCalendars({ force: nextForce });
     }
   }
 }
@@ -1418,7 +1555,7 @@ const cachedToken = loadTokenCache();
 if (cachedToken) {
   state.accessToken = cachedToken;
   setGoogleSyncingState(false);
-  syncGoogleCalendars();
+  syncGoogleCalendars({ force: true });
 } else {
   setGoogleSyncingState(false);
   if (state.clientId) {
