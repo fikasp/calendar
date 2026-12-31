@@ -49,23 +49,28 @@ Kalendarz roczny is a year-at-a-glance calendar with vertical month columns and 
 
 ## ⏱️ Version History
 
-* **`v1.3.0`**
+* **`v1.4.0 (2026-12-31)`**
+  * Fixed swiping being interrupted by a sync or a running animation.
+  * Two-step sync: visible months first, then three years in the background.
+  * Storage reduced to `CAL_settings`, `CAL_client` and `CAL_token`. 
+  * Refactored `script.js` into regions and sections.
+* **`v1.3.0 (2026-12-30)`**
   * Events use their Google Calendar colors, including per-event colors.
   * Sync cache: months fetched in the last 5 minutes are not requested again.
   * Events spanning the edge of the synced range are preserved.
   * Birthdays from the **Ogólne** calendar are hidden.
-* **`v1.2.0`**
+* **`v1.2.0 (2026-12-30)`**
   * Constant row height when moving between months.
   * Renamed the menu to **Opcje** and aligned it with the calendar.
   * Calendar list expands fully, menu never extends below the calendar.
   * Mobile: swipe up to close the menu, tighter event margins.
-* **`v1.1.0`**
+* **`v1.1.0 (2026-12-30)`**
   * Split the app into `index.html`, `styles.css` and `script.js`.
   * Added start and end time fields. Editing an event keeps its time.
   * Fixed moving events between calendars, Google sync and daylight saving time handling.
   * Mobile: weekday names in the 1-month view and swiping in the year view.
   * Visual polish: new favicon, wider multi-day bars, better alignment.
-* **`v1.0.0`**
+* **`v1.0.0 (2026-12-30)`**
   * Initial release: year calendar with a local calendar and Google Calendar sync.
 
 ## ✉️ Contact
